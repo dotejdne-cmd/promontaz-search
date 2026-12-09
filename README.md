@@ -29,7 +29,7 @@ V Shoptetu smaž řádek se skriptem. Vrátí se původní vyhledávání.
 Není nutná. Nové produkty, značky, kategorie, EAN, objednací kódy a veřejné technické parametry (řada, typ, barva, proud, napětí, počet pólů, krytí, závit, DIN…) se každou noc načtou z Heureka feedu. `keywords.json` (export xlsx → jen veřejné sloupce) jen doplňuje vedlejší kategorie; kdo ho nenahraje, o nic podstatného nepřijde.
 
 ## Indexace (od 12/2026)
-Zdroje: **Heureka feed** (`/heureka/export/products.xml`: název, URL, obrázek, cena, výrobce, EAN, kód, objednací kód, kategorie, sklad, varianty, `PARAM`) + **sitemap a stránky produktů** pro to, co ve feedu chybí (OSB, hranoly…). Google feed (`/google/export/products.xml`) nic navíc nemá (bez parametrů, bez objednacího kódu) – nepoužívá se.
+Zdroje: **Heureka feed** (`/heureka/export/products.xml`: název, URL, obrázek, cena, výrobce, EAN, kód, objednací kód, kategorie, sklad, varianty, `PARAM`) + **sitemap a stránky produktů** pro to, co ve feedu chybí (OSB, hranoly…). Google feed (`/google/export/products.xml`) se nepoužívá: v 12/2026 ho nešlo ověřit (blokace IP), a Heureka feed už má vše potřebné včetně parametrů a objednacího kódu.
 
 Chyby v 11–12/2026 (Actions): feed vracel **HTTP 403 „Access temporarily blocked“** – ochrana Shoptetu dočasně blokuje IP adresu, ze které přišlo mnoho požadavků (sdílené adresy GitHub Actions). Nejde o špatnou adresu feedu ani o chybějící přihlášení. Proto:
 - stahování feedu: 3 pokusy s rostoucí pauzou; stránka blokace se pozná a neopakuje se zbytečně; `FEED_URL` (secret) jen přepíše adresu
