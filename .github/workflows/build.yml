@@ -2,7 +2,8 @@ name: Vyhledávací index
 
 on:
   schedule:
-    - cron: '15 2 * * *'   # každou noc (cca 3:15–4:15 českého času)
+    - cron: '15 2 * * *'   # každou noc (cca 3:15–4:15 českého času; GitHub plánované běhy často zpožďuje o hodiny)
+    - cron: '40 14 * * *'  # druhý pokus odpoledne: když noční běh narazí na dočasnou blokaci IP Shoptetem nebo výpadek Pages
   workflow_dispatch:        # ruční spuštění tlačítkem
     inputs:
       rychle:
@@ -34,6 +35,8 @@ jobs:
           node-version: 22
       - run: node --test test/*.test.mjs   # testy vyhledávání; když selžou, nic se nezveřejní
       - if: ${{ !inputs.rychle }}
+        env:
+          FEED_URL: ${{ secrets.FEED_URL }}   # nepovinné: zabezpečená adresa feedu; prázdné = veřejný Heureka feed
         run: node build-index.mjs public
       - if: ${{ inputs.rychle }}   # ~1 min: search-v3.js podle package.json → psearch.stable, index beze změny
         run: node release.mjs public --index-from https://dotejdne-cmd.github.io/promontaz-search/index.json
@@ -41,7 +44,18 @@ jobs:
         with:
           path: public
           name: github-pages-${{ github.run_attempt }}
+      # zveřejnění občas selže na straně GitHubu („Fetching artifact metadata failed“) → jeden další pokus po minutě
       - id: deploy
+        continue-on-error: true
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+      - if: ${{ steps.deploy.outcome == 'failure' }}
+        run: sleep 60
+      - id: deploy2
+        if: ${{ steps.deploy.outcome == 'failure' }}
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      # feed nedostupný → zveřejněn minulý index (upozornění); index starší než 3 dny → běh selže (e-mail majiteli)
+      - run: node tools/check-status.mjs public/status.json

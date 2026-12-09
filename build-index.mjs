@@ -3,8 +3,21 @@
 // Použití: node build-index.mjs [výstupní složka]
 // Proměnné: FEED_URL (URL nebo cesta k souboru), MIN_ITEMS (pojistka proti prázdnému feedu),
 //           SITEMAP_URL (prázdná hodnota = nedoplňovat z webu), EXTRA_MAX (max. počet stránek k doplnění),
-//           PREV_INDEX_URL (minulý index, URL nebo soubor – zdroj už zjištěných jednotek; prázdná hodnota = nepoužít),
-//           UNIT_PAGES (max. počet stránek výpisu kategorií za jeden build; 0 = jednotky nezjišťovat)
+//           PREV_INDEX_URL (minulý index, URL nebo soubor – zdroj už zjištěných jednotek a záloha; prázdná hodnota = nepoužít),
+//           UNIT_PAGES (max. počet stránek výpisu kategorií za jeden build; 0 = jednotky nezjišťovat),
+//           MAX_DROP (největší povolený pokles počtu produktů proti minulému indexu, výchozí 0.1 = 10 %),
+//           RETRY_DELAY_MS (pauza mezi pokusy o stažení feedu, výchozí 20 s),
+//           CARRY_MISSING=1 (jen se SITEMAP_URL='': produkty mimo feed převzít z minulého indexu – zkouška offline)
+//
+// Bezpečné zveřejnění (12/2026): když feed nejde stáhnout (Shoptet dočasně blokuje IP adresu běhu – HTTP 403
+// „Access temporarily blocked“), je neúplný, nebo nový index neprojde kontrolou (checkIndex: počet, pokles,
+// ceny, kontrolní dotazy ve stabilní i zkušební verzi), zveřejní se beze změny MINULÝ index a status.json
+// řekne proč. Skripty (search-v3.js…) se zveřejní vždy. Produkt ze sitemap, jehož stránku se dnes nepodařilo
+// načíst, se převezme z minulého indexu – výpadek webu z indexu nic nevymaže.
+//
+// Vyhledávací slova (pozice 9) = veřejné parametry z feedu (typ, řada, barva, materiál, proud, napětí, krytí…)
+// + objednací kód + keywords.json (nepovinný ruční export, když existuje). Nové produkty, značky a parametry
+// se tak do vyhledávání dostanou bez ručního exportu.
 //
 // Prodejní jednotka (ks / bal / m …) v Heureka feedu není, je jen na webu („189 Kč / bal“). Build ji čte
 // z výpisů kategorií (20 produktů na stránku) – každou noc nejvýš UNIT_PAGES stránek, po dvou souběžně
@@ -14,26 +27,70 @@
 // Údaj, který se nepodaří zjistit, zůstane prázdný – nic se nedomýšlí.
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
 import { normPack, pageUnit, refreshUnits } from './build-units.mjs';
-import { writeRelease } from './release.mjs';
+import { parseFeed, pageParams, paramWords, orderCode, mergeKw, fetchText, feedComplete, checkIndex, decode, BlockedError } from './build-feed.mjs';
+import { writeRelease, releaseConfig } from './release.mjs';
 
+const require = createRequire(import.meta.url);
 const FEED = process.env.FEED_URL || 'https://www.promontaz.cz/heureka/export/products.xml';
 const SITEMAP = process.env.SITEMAP_URL ?? 'https://www.promontaz.cz/sitemap.xml';
 const EXTRA_MAX = Number(process.env.EXTRA_MAX || 3000);
 const OUT = process.argv[2] || 'public';
 const MIN_ITEMS = Number(process.env.MIN_ITEMS || 1000);
+const MAX_DROP = Number(process.env.MAX_DROP ?? 0.1);
 const PREV_INDEX = process.env.PREV_INDEX_URL ?? 'https://dotejdne-cmd.github.io/promontaz-search/index.json';
 const UNIT_PAGES = Number(process.env.UNIT_PAGES ?? 200);
 const UNIT_MAX_AGE = Number(process.env.UNIT_MAX_AGE ?? 14);   // dní; starší jednotka se zahodí (nic nezůstane zastaralé)
-const UA = { 'User-Agent': 'promontaz-search-builder' };
+const RETRY_DELAY = Number(process.env.RETRY_DELAY_MS ?? 20000);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const log = (m) => console.warn(`  ${m}`);
+const warn = (m) => console.log(`::warning::${m}`);
+const getText = (url, o = {}) => fetchText(url, { tries: 2, delay: 3000, timeout: 30000, log, ...o });
 
-async function getText(url) {
-  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} ${url}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  return (buf[0] === 0x1f && buf[1] === 0x8b ? zlib.gunzipSync(buf) : buf).toString('utf8');
+// ===== minulý index (jednotky, převzetí produktů, záloha) =====
+let prev = null;
+if (PREV_INDEX) {
+  try {
+    prev = JSON.parse(/^https?:/i.test(PREV_INDEX) ? await fetchText(PREV_INDEX, { tries: 3, delay: 5000, log }) : fs.readFileSync(PREV_INDEX, 'utf8'));
+    if (!Array.isArray(prev.items)) prev = null;
+    else console.log(`Minulý index: ${prev.items.length} produktů (build ${prev.built})`);
+  } catch (e) {
+    console.warn(`Minulý index nenačten (${e.message}) – bez zálohy a bez převzatých jednotek`);
+  }
+}
+const prevByUrl = new Map();
+if (prev) prev.items.forEach(it => prevByUrl.set((prev.base || '') + it[1], it));
+function fromPrev(url) {
+  const it = prevByUrl.get(url);
+  if (!it) return null;
+  const img = it[2] ? (/^https?:/.test(it[2]) ? it[2] : (prev.imgBase || '') + it[2]) : '';
+  return {
+    name: it[0], url, img, price: it[3] == null ? NaN : it[3], manu: prev.manus[it[4]] || '', cat: prev.cats[it[6]] || '',
+    codes: new Set(String(it[5] || '').split(' ').filter(Boolean)), stock: it[7] ? 1 : 0, variants: it[8] ? 2 : 1,
+    unit: '', pack: it[11] || '', words: new Set(String(it[9] || '').split(' ').filter(Boolean)), carried: true,
+  };
+}
+
+// ===== záloha: zveřejnit minulý index beze změny =====
+function publishPrevious(reason) {
+  if (!prev) throw new Error(`${reason}. Minulý index není k dispozici – nic nezveřejňuji, na webu zůstává stávající stav.`);
+  warn(`Index NEaktualizován: ${reason}. Zveřejňuji beze změny minulý index (${prev.items.length} produktů, build ${prev.built}).`);
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(prev));
+  const rel = writeRelease(OUT);
+  writeStatus({ stav: 'zaloha', duvod: reason, produktu: prev.items.length, indexBuilt: prev.built });
+  console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo; index = minulý (${prev.built})`);
+}
+function writeStatus(s) {
+  const st = { ...s, kontrola: new Date().toISOString(), stable: releaseConfig().stable };
+  fs.writeFileSync(path.join(OUT, 'status.json'), JSON.stringify(st, null, 1));
+}
+
+async function loadFeed() {
+  if (!/^https?:/i.test(FEED)) return fs.readFileSync(FEED, 'utf8');
+  // 3 pokusy s rostoucí pauzou; blokace IP trvá hodiny → pak záloha a další plánovaný běh
+  return fetchText(FEED, { tries: 3, delay: RETRY_DELAY, timeout: 120000, log });
 }
 
 async function sitemapUrls() {
@@ -82,7 +139,10 @@ async function pageProduct(url) {
   const img = (html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i) || [])[1] || '';
   const avail = (html.match(/class="availability-label"[^>]*>([^<]*)</i) || [])[1] || '';
   const codes = [o.code, ...(Array.isArray(o.codes) ? o.codes.map(c => c && c.code) : [])].filter(Boolean).map(String);
-  const pk = /Obsah balení[\s\S]{0,200}?<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/.exec(html);
+  const params = pageParams(html);
+  const pk = params.find(p => p[0] === 'Obsah balení');
+  const oc = params.filter(p => p[0] === 'Objednací kód' || p[0] === 'EAN').map(p => p[0] === 'EAN' ? { code: p[1].trim(), words: [] } : orderCode(p[1])).filter(Boolean);
+  for (const c of oc) codes.push(c.code);
   return {
     name: o.name.trim(),
     url,
@@ -95,35 +155,14 @@ async function pageProduct(url) {
     variants: o.hasVariants ? 2 : 1,
     unit: pageUnit(html),
     unitFresh: true,   // přečteno dnes přímo ze stránky produktu
-    pack: pk ? normPack(pk[1].replace(/<[^>]+>/g, ' ')) : '',
+    pack: pk ? normPack(pk[1]) : '',
+    words: new Set(paramWords(params).concat(...oc.map(c => c.words))),
   };
 }
 
 async function runPool(list, n, fn) {
   let i = 0;
   await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) await fn(list[i++]); }));
-}
-
-async function loadFeed() {
-  if (!/^https?:/i.test(FEED)) return fs.readFileSync(FEED, 'utf8');
-  const res = await fetch(FEED, { headers: { 'User-Agent': 'promontaz-search-builder' } });
-  if (!res.ok) throw new Error(`Feed vrátil HTTP ${res.status}. Zkontroluj v Shoptetu záložku XML feedy → Zabezpečení.`);
-  return res.text();
-}
-
-function decode(s) {
-  return s
-    .replace(/^\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*$/, '$1')
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-    .trim();
-}
-
-function tag(block, name) {
-  const m = block.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`, 'i'));
-  return m ? decode(m[1]) : '';
 }
 
 function commonPrefix(list) {
@@ -138,146 +177,146 @@ function commonPrefix(list) {
   return p.slice(0, p.lastIndexOf('/') + 1);
 }
 
-const xml = await loadFeed();
-const blocks = xml.split(/<SHOPITEM>/i).slice(1);
-console.log(`Feed: ${blocks.length} položek`);
-
-const byUrl = new Map();
-for (const b of blocks) {
-  const name = tag(b, 'PRODUCTNAME') || tag(b, 'PRODUCT');
-  const url = tag(b, 'URL');
-  if (!name || !url) continue;
-  const key = url.split('?')[0].split('#')[0];
-  const price = parseFloat(tag(b, 'PRICE_VAT').replace(/\s/g, '').replace(',', '.'));
-  const codes = [tag(b, 'ITEM_ID'), tag(b, 'PRODUCTNO'), tag(b, 'EAN')].filter(Boolean);
-  const stock = tag(b, 'DELIVERY_DATE') === '0' ? 1 : 0;
-  const pm = b.match(/<PARAM_NAME>\s*Obsah balení\s*<\/PARAM_NAME>\s*<VAL>([\s\S]*?)<\/VAL>/i);
-  const pack = pm ? normPack(pm[1]) : '';
-  const prev = byUrl.get(key);
-  if (prev) {
-    // varianta stejného produktu: sloučit kódy, nejnižší cena, skladem pokud je skladem kterákoli
-    prev.variants++;
-    for (const c of codes) prev.codes.add(c);
-    if (Number.isFinite(price) && (!Number.isFinite(prev.price) || price < prev.price)) prev.price = price;
-    prev.stock = Math.max(prev.stock, stock);
-    if ((tag(b, 'PRODUCT') || name).length < prev.name.length) prev.name = tag(b, 'PRODUCT') || name;
-    if (prev.pack !== pack) prev.pack = ''; // varianty s různým balením → údaj nechat prázdný
-    continue;
-  }
-  byUrl.set(key, {
-    name,
-    url: key,
-    img: tag(b, 'IMGURL'),
-    price,
-    manu: tag(b, 'MANUFACTURER'),
-    cat: tag(b, 'CATEGORYTEXT'),
-    codes: new Set(codes),
-    stock,
-    variants: 1,
-    unit: '',
-    pack,
-  });
-}
-
-const fromFeed = byUrl.size;
-if (SITEMAP) {
+async function build() {
+  // ===== 1) feed =====
+  let xml;
   try {
-    const locs = await sitemapUrls();
-    const todo = [...new Set(locs.map(u => u.split('?')[0].split('#')[0]))]
-      .filter(u => /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/$/.test(u) && !byUrl.has(u))
-      .slice(0, EXTRA_MAX);
-    console.log(`Sitemap: ${locs.length} adres, mimo feed ${todo.length} ke kontrole`);
-    let added = 0, notProduct = 0, failed = 0;
-    await runPool(todo, 4, async (u) => {
-      try {
-        const p = await pageProduct(u);
-        if (p) { byUrl.set(u, p); added++; } else notProduct++;
-      } catch (e) {
-        failed++;
-        if (failed <= 5) console.warn(`  chyba: ${e.message}`);
-      }
-    });
-    console.log(`Doplněno z webu: ${added} produktů (stránky bez produktu: ${notProduct}, chyby: ${failed})`);
+    xml = await loadFeed();
   } catch (e) {
-    console.warn(`Doplnění ze sitemap přeskočeno: ${e.message}`);
+    return publishPrevious(`feed nejde stáhnout (${e instanceof BlockedError ? 'Shoptet dočasně blokuje IP adresu běhu' : e.message})`);
   }
-}
+  if (!feedComplete(xml)) return publishPrevious(`feed je neúplný (${xml.length} B, chybí <SHOP>…</SHOP>)`);
+  const { byUrl, count } = parseFeed(xml);
+  xml = null;
+  console.log(`Feed: ${count} položek, ${byUrl.size} produktů`);
+  const fromFeed = byUrl.size;
 
-// ===== Prodejní jednotky =====
-// Z minulého indexu (jen z kategorií zkontrolovaných před nejvýš UNIT_MAX_AGE dny) a z výpisů kategorií:
-// každou noc nejvýš UNIT_PAGES stránek, od nejdéle nekontrolované kategorie (build-units.mjs → refreshUnits).
-let unitChecked = {}, unitPages = {};
-if (UNIT_PAGES > 0) {
-  let prev = null;
-  if (PREV_INDEX) {
+  // ===== 2) produkty mimo feed ze sitemap; co dnes nejde načíst, převzít z minulého indexu =====
+  let carried = 0;
+  if (SITEMAP) {
     try {
-      prev = JSON.parse(/^https?:/i.test(PREV_INDEX) ? await getText(PREV_INDEX) : fs.readFileSync(PREV_INDEX, 'utf8'));
+      const locs = await sitemapUrls();
+      const todo = [...new Set(locs.map(u => u.split('?')[0].split('#')[0]))]
+        .filter(u => /^https?:\/\/[^/]+\/[^/]+\/[^/]+\/$/.test(u) && !byUrl.has(u))
+        .slice(0, EXTRA_MAX);
+      console.log(`Sitemap: ${locs.length} adres, mimo feed ${todo.length} ke kontrole`);
+      let added = 0, notProduct = 0, failed = 0, blocked = false;
+      await runPool(todo, 3, async (u) => {
+        if (blocked) { const p = fromPrev(u); if (p) { byUrl.set(u, p); carried++; } return; }
+        try {
+          const p = await pageProduct(u);
+          if (p) { byUrl.set(u, p); added++; } else notProduct++;
+          await sleep(100);
+        } catch (e) {
+          failed++;
+          if (e instanceof BlockedError) blocked = true;
+          if (failed <= 5) console.warn(`  chyba: ${e.message}`);
+          const p = fromPrev(u);
+          if (p) { byUrl.set(u, p); carried++; }
+        }
+      });
+      console.log(`Doplněno z webu: ${added} produktů (stránky bez produktu: ${notProduct}, chyby: ${failed}, převzato z minulého indexu: ${carried}${blocked ? ', zbytek přeskočen – blokace IP' : ''})`);
+      if (blocked) warn(`Shoptet během doplňování ze sitemap zablokoval IP běhu; ${carried} produktů převzato z minulého indexu`);
     } catch (e) {
-      console.warn(`Minulý index nenačten (${e.message}) – jednotky jen z dnešních stránek`);
+      // sitemap nedostupná: produkty mimo feed převzít z minulého indexu (nic nemizí)
+      for (const [u] of prevByUrl) if (!byUrl.has(u)) { const p = fromPrev(u); if (p) { byUrl.set(u, p); carried++; } }
+      console.warn(`Doplnění ze sitemap přeskočeno: ${e.message}; převzato z minulého indexu ${carried} produktů`);
     }
   }
-  const origin = (() => { try { return new URL(FEED).origin; } catch { return 'https://www.promontaz.cz'; } })();
-  const fetchText = async (url) => {
-    try { const h = await getText(url); await sleep(300); return h; }   // pauza 300 ms po každé stránce
-    catch (e) { console.warn(`  jednotky: ${e.message}`); return ''; }
-  };
-  const r = await refreshUnits({ products: byUrl, prev, origin, today: Math.floor(Date.now() / 864e5), pages: UNIT_PAGES, maxAge: UNIT_MAX_AGE, fetchText });
-  unitChecked = r.checked; unitPages = r.unitPages;
-  const st = r.stats, known = [...byUrl.values()].filter(p => p.unit).length;
-  console.log(`Jednotky: ${known}/${byUrl.size} produktů (z minulého indexu ${st.fromPrev}, zastaralé zahozeny ${st.expired}, ` +
-    `dnes nově ${st.found}, změněno ${st.changed}, zmizelo z výpisu ${st.cleared}; ${st.pages} stránek, ` +
-    `${st.complete}/${st.cats} kategorií celých, ${st.skipped} odloženo (nevejdou se), chyby ${st.failed}; zkontrolováno ${Object.keys(unitChecked).length} kategorií)`);
-}
 
-const products = [...byUrl.values()];
-console.log(`Celkem: ${products.length} produktů (z feedu ${fromFeed}); obsah balení u ${products.filter(p => p.pack).length}`);
-if (products.length < MIN_ITEMS) {
-  throw new Error(`Jen ${products.length} produktů (minimum ${MIN_ITEMS}). Index nezveřejňuji, aby se nerozbilo vyhledávání.`);
-}
+  // offline/zkouška (CARRY_MISSING=1, bez sitemap): produkty mimo feed převzít z minulého indexu
+  if (!SITEMAP && process.env.CARRY_MISSING === '1') {
+    for (const [u] of prevByUrl) if (!byUrl.has(u)) { const p = fromPrev(u); if (p) { byUrl.set(u, p); carried++; } }
+    console.log(`Převzato z minulého indexu (CARRY_MISSING): ${carried} produktů`);
+  }
 
-// Klíčová slova z exportu produktů (řada, typ, barva, objednací kód…), párováno podle kódu produktu
-let kwMap = {};
-if (fs.existsSync('keywords.json')) {
-  kwMap = JSON.parse(fs.readFileSync('keywords.json', 'utf8'));
+  // ===== 3) prodejní jednotky =====
+  // Z minulého indexu (jen z kategorií zkontrolovaných před nejvýš UNIT_MAX_AGE dny) a z výpisů kategorií:
+  // každou noc nejvýš UNIT_PAGES stránek, od nejdéle nekontrolované kategorie (build-units.mjs → refreshUnits).
+  let unitChecked = {}, unitPages = {};
+  if (UNIT_PAGES > 0) {
+    const origin = (() => { try { return new URL(FEED).origin; } catch { return 'https://www.promontaz.cz'; } })();
+    let stop = false;
+    const fetchPage = async (url) => {
+      if (stop) return '';
+      try { const h = await getText(url, { tries: 1 }); await sleep(300); return h; }   // pauza 300 ms po každé stránce
+      catch (e) { if (e instanceof BlockedError) stop = true; console.warn(`  jednotky: ${e.message}`); return ''; }
+    };
+    const r = await refreshUnits({ products: byUrl, prev, origin, today: Math.floor(Date.now() / 864e5), pages: UNIT_PAGES, maxAge: UNIT_MAX_AGE, fetchText: fetchPage });
+    unitChecked = r.checked; unitPages = r.unitPages;
+    const st = r.stats, known = [...byUrl.values()].filter(p => p.unit).length;
+    console.log(`Jednotky: ${known}/${byUrl.size} produktů (z minulého indexu ${st.fromPrev}, zastaralé zahozeny ${st.expired}, ` +
+      `dnes nově ${st.found}, změněno ${st.changed}, zmizelo z výpisu ${st.cleared}; ${st.pages} stránek, ` +
+      `${st.complete}/${st.cats} kategorií celých, ${st.skipped} odloženo (nevejdou se), chyby ${st.failed}; zkontrolováno ${Object.keys(unitChecked).length} kategorií)`);
+  }
+
+  const products = [...byUrl.values()];
+  console.log(`Celkem: ${products.length} produktů (z feedu ${fromFeed}, převzato ${carried}); obsah balení u ${products.filter(p => p.pack).length}`);
+
+  // ===== 4) vyhledávací slova: parametry z feedu + objednací kód + keywords.json (nepovinný ruční export) =====
+  let kwMap = {};
+  if (fs.existsSync('keywords.json')) kwMap = JSON.parse(fs.readFileSync('keywords.json', 'utf8'));
+  let withKw = 0, withParam = 0, onlyExport = 0;
   const seen = new Set();
-  let withKw = 0;
   for (const p of products) {
-    const kws = [];
-    for (const c of p.codes) if (c in kwMap) { seen.add(c); if (kwMap[c]) kws.push(kwMap[c]); }
-    p.kw = [...new Set(kws.join(' ').split(' '))].filter(Boolean).join(' ');
+    const ex = [];
+    for (const c of p.codes) if (c in kwMap) { seen.add(c); if (kwMap[c]) ex.push(kwMap[c]); }
+    const fromFeedWords = [...(p.words || [])];
+    p.kw = mergeKw(p.name, fromFeedWords, ex.join(' '));
     if (p.kw) withKw++;
+    if (fromFeedWords.length) withParam++;
+    if (!p.carried) {
+      const feedOnly = mergeKw(p.name, fromFeedWords);
+      const exOnly = ex.join(' ').split(' ').filter(w => w && !feedOnly.split(' ').includes(w) && !p.name.toLowerCase().includes(w));
+      if (exOnly.length) onlyExport++;
+    }
   }
   const missing = Object.keys(kwMap).filter(c => !seen.has(c));
-  console.log(`Klíčová slova: ${withKw} produktů; v exportu, ale ne na webu ani ve feedu: ${missing.length}`);
-  if (missing.length) console.log(`  např. ${missing.slice(0, 40).join(', ')}`);
+  console.log(`Vyhledávací slova: ${withKw} produktů (z parametrů feedu ${withParam}; keywords.json ještě něco přidává u ${onlyExport}); ` +
+    `kódy z keywords.json mimo web a feed: ${missing.length}`);
+
+  const base = commonPrefix(products.map(p => p.url));
+  const imgBase = commonPrefix(products.map(p => p.img).filter(Boolean));
+  const cats = [], catIdx = new Map();
+  const manus = [], manuIdx = new Map();
+  const idx = (arr, map, v) => { if (!map.has(v)) { map.set(v, arr.length); arr.push(v); } return map.get(v); };
+
+  const items = products.map(p => [
+    p.name,
+    p.url.slice(base.length),
+    p.img && p.img.startsWith(imgBase) ? p.img.slice(imgBase.length) : p.img,
+    Number.isFinite(p.price) ? Math.round(p.price * 100) / 100 : null,
+    idx(manus, manuIdx, p.manu),
+    [...p.codes].join(' '),
+    idx(cats, catIdx, p.cat),
+    p.stock,
+    p.variants > 1 ? 1 : 0,
+    p.kw || '',
+    // nové údaje jen na konec položky (Jarda 3.0.7 / 3.1.1 čte pozice 0–9): prodejní jednotka, obsah balení
+    // U produktu s variantami se jednotka nezapisuje: varianty mohou mít různou (pytel × paleta).
+    ...((p.variants > 1 ? '' : p.unit) || p.pack ? [p.variants > 1 ? '' : p.unit || '', p.pack || ''] : []),
+  ]);
+  const data = { v: 1, built: new Date().toISOString(), base, imgBase, cats, manus, items, unitChecked, unitPages };
+
+  // ===== 5) pojistka: nový index musí projít kontrolou ve stabilní i zkušební verzi =====
+  const { stable } = releaseConfig();
+  const engines = [
+    { name: `stabilní ${stable}`, ...require(`./versions/search-v3-${stable}.js`) },
+    { name: 'zkušební (repo)', ...require('./search-v3.js') },
+  ];
+  const bad = checkIndex(data, prev, { minItems: MIN_ITEMS, maxDrop: MAX_DROP, engines });
+  if (bad.length) {
+    if (!prev) throw new Error(`Index nezveřejňuji: ${bad.join('; ')}`);
+    return publishPrevious(`nový index neprošel kontrolou: ${bad.join('; ')}`);
+  }
+
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(data));
+  const rel = writeRelease(OUT);   // search-v3.js = stabilní verze (package.json), search-v3-next.js = repo
+  console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo`);
+  const kb = Math.round(fs.statSync(path.join(OUT, 'index.json')).size / 1024);
+  writeStatus({ stav: 'ok', produktu: items.length, zFeedu: fromFeed, prevzato: carried, indexBuilt: data.built, kB: kb });
+  console.log(`Index: ${items.length} produktů, ${kb} kB → ${OUT}/index.json`);
 }
 
-const base = commonPrefix(products.map(p => p.url));
-const imgBase = commonPrefix(products.map(p => p.img).filter(Boolean));
-const cats = [], catIdx = new Map();
-const manus = [], manuIdx = new Map();
-const idx = (arr, map, v) => { if (!map.has(v)) { map.set(v, arr.length); arr.push(v); } return map.get(v); };
-
-const items = products.map(p => [
-  p.name,
-  p.url.slice(base.length),
-  p.img && p.img.startsWith(imgBase) ? p.img.slice(imgBase.length) : p.img,
-  Number.isFinite(p.price) ? Math.round(p.price * 100) / 100 : null,
-  idx(manus, manuIdx, p.manu),
-  [...p.codes].join(' '),
-  idx(cats, catIdx, p.cat),
-  p.stock,
-  p.variants > 1 ? 1 : 0,
-  p.kw || '',
-  // nové údaje jen na konec položky (Jarda 3.0.7 / 3.1.1 čte pozice 0–9): prodejní jednotka, obsah balení
-  // U produktu s variantami se jednotka nezapisuje: varianty mohou mít různou (pytel × paleta).
-  ...((p.variants > 1 ? '' : p.unit) || p.pack ? [p.variants > 1 ? '' : p.unit || '', p.pack || ''] : []),
-]);
-
-fs.mkdirSync(OUT, { recursive: true });
-const data = { v: 1, built: new Date().toISOString(), base, imgBase, cats, manus, items, unitChecked, unitPages };
-fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(data));
-const rel = writeRelease(OUT);   // search-v3.js = stabilní verze (package.json), search-v3-next.js = repo
-console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo`);
-const kb = Math.round(fs.statSync(path.join(OUT, 'index.json')).size / 1024);
-console.log(`Index: ${items.length} produktů, ${kb} kB → ${OUT}/index.json`);
+await build();
