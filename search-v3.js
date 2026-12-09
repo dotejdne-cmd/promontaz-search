@@ -4,12 +4,16 @@
    (čísla se nedoplňují, rozměry se nepřehazují, neznámé slovo se nezahazuje – širší hledání
    je jen volba zákazníka), přednost přesných kódů (EAN, kód, 221-413) a vlastní výsledky
    i na stránce /vyhledavani/.
+   3.3: překlepy Damerau-Levenshtein (přehozená písmena, mobilní klávesnice, zdvojená písmena, i/y),
+   slova spojená i rozdělená mezerou (seh lly → shelly), oborový slovník (víceslovná synonyma, slang),
+   opravuje se jen slovo, které v katalogu není (přesná shoda má přednost), čísla a kódy nikdy,
+   nadřazené kategorie jen jako záloha (jistič ≠ celá kategorie „Jističe, chrániče a spínací technika“).
    Index se stáhne až po kliknutí do vyhledávání (na stránce výsledků hned), rychlost webu neovlivní. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.2.0';
+  var VERSION = '3.3.0';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -29,24 +33,100 @@
     pageLimit: 24,
     // malý náhled 100×100 místo originálu (Shoptet CDN); když neexistuje, použije se původní obrázek
     thumb: function (url) { return url.replace(/\/user\/shop\/(orig|big|detail)\//, '/user/shop/related/'); },
-    // Synonyma: slovo bez diakritiky (nebo jeho kmen) → alternativy. Jen technicky rovnocenné výrazy –
-    // nikdy nepárovat odlišné výrobky (chránička ≠ chránič, sanitární silikon ≠ střešní silikon).
+    // Synonyma (od 3.3 i víceslovná). Klíč → alternativy, směrové: slang/zkratka → odborný název.
+    // Jen technicky rovnocenné výrazy – nikdy nepárovat odlišné výrobky:
+    //   jistič ≠ proudový chránič, chránička ≠ chránič, bezkontaktní ≠ dvoupólová zkoušečka, Shelly 1 ≠ Shelly 1PM,
+    //   akumulátor (baterie) ≠ aku nářadí, rozvodnice ⊂ rozvaděč (rozvaděč najde i rozvodnice, ne naopak).
+    // Víceslovná alternativa = všechna slova musí být u produktu. „=slovo“ = jen tento tvar (bez kmene).
+    // Slova se zapisují s diakritikou nebo bez – porovnává se bez ní. Návrhy z GA4: tools/ga4-navrhy.mjs.
     synonyms: {
-      dibl: ['hmozdinka'], dible: ['hmozdinka'],
-      sdk: ['sadrokarton'], sadrokarton: ['sdk'],
-      zavitovka: ['zavitova'], zavitovky: ['zavitova'],
-      kvh: ['hranol'], hranol: ['kvh'], hranoly: ['kvh'],
-      prodluzovacka: ['prodluzovaci', 'prodluz'], prodluzovacky: ['prodluzovaci', 'prodluz'], prodluzka: ['prodluzovaci', 'prodluz'],
+      dibl: ['hmozdinka'], dible: ['hmozdinka'], hmozdina: ['hmozdinka'],
+      sdk: ['sadrokarton'], sadrokarton: ['sdk'], sadrak: ['sadrokarton'],
+      vago: ['wago'], vagovka: ['wago'], 'jistic chranic': ['chranic kombi', 'jisticochranic'],
+      'zapustna hlava': ['zapust hl', 'zapust hlava', 'zap hlava'], 'pulkulata hlava': ['pulk hl', 'pulk hlava'],
+      'talirova hlava': ['talir hl', 'talir hlava'],
+      zavitovka: ['zavitova tyc'], zavitovky: ['zavitova tyc'],
+      bit: ['hrot'], bity: ['hrot'], 'vrtak betonu': ['vidiovy vrtak'], 'vrtak beton': ['vidiovy vrtak'],
+      'pistole silikon': ['davkovaci pistole', 'pistole kartuse'], 'pistole tmel': ['davkovaci pistole', 'pistole kartuse'],
+      'pistole kartuse': ['davkovaci pistole'], 'pistole pena': ['penovaci pistole'],
+      kvh: ['hranol'], hranol: ['kvh'], hranoly: ['kvh'], hranolek: ['hranol'], tram: ['hranol'],
+      prodluzovacka: ['prodluzovaci', 'prodluz'], prodluzovacky: ['prodluzovaci', 'prodluz'], prodluzka: ['prodluzovaci', 'prodluz'], prodluzovak: ['prodluzovaci', 'prodluz'],
       buben: ['bubnu', 'bubny'], bubny: ['buben', 'bubnu'],
       '1nasobny': ['jednonasobny'], '2nasobny': ['dvojnasobny'], '3nasobny': ['trojnasobny'],
       '4nasobny': ['ctyrnasobny'], '5nasobny': ['petinasobny'],
       '1nasobna': ['jednonasobna'], '2nasobna': ['dvojnasobna'], '3nasobna': ['trojnasobna'],
-      dvojzasuvka: ['dvojnasobna'],
+      dvojzasuvka: ['dvojnasobna'], trojzasuvka: ['trojnasobna'],
       // galvanicky pozinkováno: ZB = zinek bílý, ZZ = zinek žlutý (v exportu „zinek bily/zluty/zarovy“)
       pozinkovan: ['zinek', 'zb', 'zz'], pozink: ['zinek', 'zb', 'zz'], zinkovan: ['zinek'],
       // Ytong je obchodní název pórobetonu (plynobetonu)
-      ytong: ['porobeton', 'plynobeton'], porobeton: ['ytong', 'plynobeton'], plynobeton: ['porobeton', 'ytong']
-    }
+      ytong: ['porobeton', 'plynobeton'], porobeton: ['ytong', 'plynobeton'], plynobeton: ['porobeton', 'ytong'],
+      // ===== spojovací materiál =====
+      vrutek: ['vrut'], sroubek: ['sroub'], matka: ['matice'], sajba: ['podlozka'], sajby: ['podlozka'], sajbu: ['podlozka'],
+      turbovrut: ['turbo sroub'], hrebicek: ['hrebik'], inbus: ['imbus'], imbusak: ['imbus'],
+      inox: ['nerez'], nerezak: ['nerez'],
+      // ===== elektro: jištění, přístroje =====
+      'ficko': ['proudovy chranic'], 'ficka': ['proudovy chranic'], 'proudak': ['proudovy chranic'], rcd: ['proudovy chranic'],
+      'fi chranic': ['proudovy chranic'], 'fi rele': ['proudovy chranic'],
+      rcbo: ['jisticochranic', 'chranic kombi', 'chranic s nadproudovou ochranou'],
+      jisticochranic: ['chranic kombi', 'chranic s nadproudovou ochranou'],
+      mcb: ['jistic'], breaker: ['jistic'],
+      bleskojistka: ['svodic prepeti'], spd: ['svodic prepeti'], 'prepetova ochrana': ['svodic prepeti'],
+      rozvadec: ['rozvodnice'],
+      relatko: ['rele'], relay: ['rele'], dimr: ['stmivac'], dimmer: ['stmivac'], stmivac: ['dimmer'],
+      lustrak: ['seriovy prepinac', 'lustrovy prepinac'], 'lustrovy vypinac': ['seriovy prepinac'],
+      schodistak: ['stridavy prepinac', 'schodistovy prepinac'], 'schodistovy vypinac': ['stridavy prepinac'],
+      krizak: ['krizovy prepinac'],
+      // ===== elektro: kabely, svorky, instalace =====
+      wagovka: ['wago'], wagovky: ['wago'], vagovka: ['wago'], vagovky: ['wago'], wagosvorka: ['wago'],
+      lustrsvorka: ['svorkovnice'], lustrovka: ['svorkovnice'], cokolada: ['svorkovnice'],
+      stekr: ['vidlice', 'zastrcka'], stekry: ['vidlice', 'zastrcka'], zastrcka: ['vidlice'], vidlice: ['zastrcka'], plug: ['vidlice', 'zastrcka'],
+      rozbocka: ['rozbocovac'], rozdvojka: ['rozbocovac'], rozdvojovak: ['rozbocovac'],
+      krabicka: ['krabice'], izolacka: ['izolacni paska'], izolak: ['izolacni paska'],
+      stahovacka: ['stahovaci pasek', 'vazaci pasek'], stahovacky: ['stahovaci pasek', 'vazaci pasek'], stahovak: ['stahovaci pasek', 'vazaci pasek'],
+      'stahovaci pasek': ['vazaci pasek', 'kabelovy pasek'], 'vazaci pasek': ['stahovaci pasek', 'kabelovy pasek'],
+      buzirka: ['smrstovaci trubicka'], 'smrstovaci trubicka': ['buzirka'],
+      elektrolista: ['kabelova lista', 'elektroinstalacni lista'], 'kabelova lista': ['elektroinstalacni lista', 'elektrolista'],
+      socket: ['zasuvka'], cable: ['kabel'],
+      // ===== měřicí technika =====
+      multak: ['multimetr'], multiak: ['multimetr'], multimeter: ['multimetr'], multimetr: ['multimeter'],
+      klestak: ['klestovy multimetr', 'klestovy ampermetr', 'klestovy meric'], klestaky: ['klestovy multimetr', 'klestovy ampermetr', 'klestovy meric'],
+      'clamp meter': ['klestovy multimetr', 'klestovy ampermetr'],
+      fazovka: ['zkousecka'], 'tester napeti': ['zkousecka napeti'], 'voltage tester': ['zkousecka napeti'],
+      merak: ['meric'], meraky: ['meric'], 'merak spotreby': ['meric spotreby', 'wattmetr'], wattmetr: ['meric spotreby'],
+      'meric spotreby': ['wattmetr'],
+      svinak: ['svinovaci metr'], svinovak: ['svinovaci metr'], svinovacak: ['svinovaci metr'],
+      suplera: ['posuvne meritko'], suplerka: ['posuvne meritko'], posuvka: ['posuvne meritko'],
+      libela: ['vodovaha'], dalkomer: ['laserovy metr'], 'laserovy metr': ['dalkomer'],
+      // ===== nářadí =====
+      krimpovacky: ['krimpovaci kleste', 'lisovaci kleste'], krimpovacka: ['krimpovaci kleste', 'lisovaci kleste'],
+      krimpovac: ['krimpovaci kleste', 'lisovaci kleste'], krimpovadlo: ['krimpovaci kleste', 'lisovaci kleste'], crimper: ['krimpovaci kleste'],
+      'krimpovaci kleste': ['lisovaci kleste'], 'lisovaci kleste': ['krimpovaci kleste'],
+      lisovacky: ['lisovaci kleste', 'krimpovaci kleste'],
+      odizolovacky: ['odizolovaci kleste'], odizolovacka: ['odizolovaci kleste'], odizolovac: ['odizolovaci kleste'],
+      stipacky: ['stipaci kleste'], stipaky: ['stipaci kleste'], kombinacky: ['kombinovane kleste'],
+      sikovky: ['siko kleste', 'instalaterske kleste'], pliers: ['kleste'],
+      sraubovak: ['sroubovak'], screwdriver: ['sroubovak'],
+      akucka: ['aku vrtacka', 'aku sroubovak', 'aku vrtaci sroubovak'], akuvrtacka: ['aku vrtacka', 'aku vrtaci sroubovak'],
+      akusroubovak: ['aku sroubovak', 'aku vrtaci sroubovak'], aku: ['=akumulatorovy', '=akumulatorova', '=akumulatorove'],
+      '=akumulatorovy': ['aku'], '=akumulatorova': ['aku'], '=akumulatorove': ['aku'],
+      drill: ['vrtacka'], priklepovka: ['priklepova vrtacka'],
+      flexa: ['uhlova bruska'], flexka: ['uhlova bruska'], flexy: ['uhlova bruska'], uhlovka: ['uhlova bruska'],
+      'husi krk': ['flexibilni nastavec', 'flexibilni hridel', 'ohebny nastavec'],
+      // ===== chytrá domácnost =====
+      'smart home': ['chytra domacnost'], smarthome: ['chytra domacnost'], 'chytra domacnost': ['smart home'],
+      'inteligentni domacnost': ['chytra domacnost'], 'chytry dum': ['chytra domacnost'],
+      smart: ['chytry'], chytry: ['smart'], 'smart plug': ['chytra zasuvka'], 'wifi zasuvka': ['chytra zasuvka'],
+      'pohybove cidlo': ['pohybovy senzor', 'detektor pohybu', 'cidlo pohybu'], 'detektor pohybu': ['pohybove cidlo'],
+      cidlo: ['senzor', 'snimac'], senzor: ['cidlo', 'snimac'], snimac: ['cidlo', 'senzor'], sensor: ['senzor', 'cidlo'],
+      // ===== stavební chemie, dřevo =====
+      penetrak: ['penetrace'], perlinka: ['sklotextilni sitka', 'sklotextilni mrizka', 'armovaci tkanina'],
+      'pur pena': ['montazni pena'], 'pu pena': ['montazni pena'], akryl: ['akrylat'], akrylat: ['akryl'],
+      osbcko: ['osb'], osbecko: ['osb'], terasovka: ['terasove prkno'], terasovky: ['terasove prkno']
+    },
+    // Skupiny rovnocenných výrazů (každý najde ostatní)
+    synGroups: [
+      ['imbus', 'inbus'], ['nerez', 'inox'], ['vodovaha', 'libela'], ['senzor', 'sensor']
+    ]
   };
   if (typeof window !== 'undefined' && window.PSEARCH_CONFIG) {
     for (var k in window.PSEARCH_CONFIG) CONFIG[k] = window.PSEARCH_CONFIG[k];
@@ -65,34 +145,51 @@
   // hmotnost a objem zůstávají u čísla: „25 kg“ a „25 ml“ jsou různé výrobky; holé „25“ najde oboje
   var WEIGHT = /(\d)\s?(kg|ml)(?=\s*[x\/]\s*\d|[^a-z0-9]|$)/g;
 
+  var MODULES = /(\d)\s?(?:modulu|moduly|modul|mod)(?![a-z])/g;
+  var DEC_COMMA = /(\d),(\d)/g, TIMES = /[×*]/g, TRAIL0 = /(\d)\.(\d*?)0+(?!\d)/g, DIM_SEP = /(\d)\s*[x\/]\s*(?=\d)/g;
+  var DIGIT = /\d/, SLASHDOT = /[.\/]/, PREFIX_DIM = /^[a-z]{1,3}(\d+(?:\.\d+)?x\d[\d.x]*)$/, DIM_CH = /[.x\/]/,
+    ZERO_DEC = /\.0+(?=[x\/]|$)/g, DIM_PAIR = /\d[x\/]|[x\/]\d/, XSLASH = /[x\/]/, PLAIN_NUM = /^\d+(\.\d+)?$/, HYPH_CODE = /[a-z0-9]+(?:-[a-z0-9]+)+/g;
+  var NON_ASCII = /[^\x00-\x7f]/, HAS_DIGIT = /\d/;
   function norm(s) {
-    return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-      .replace(/²/g, '2')                         // mm² → mm2
-      .replace(/(\d),(\d)/g, '$1.$2').replace(/[×*]/g, 'x')
-      .replace(/(\d)\.(\d*?)0+(?!\d)/g, function (m, a, b) { return b ? a + '.' + b : a; }) // 1,50 → 1.5, 1,0 → 1
+    s = String(s || '').toLowerCase();
+    if (NON_ASCII.test(s)) s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/²/g, '2'); // mm² → mm2
+    if (!HAS_DIGIT.test(s)) return s.indexOf('*') >= 0 || s.indexOf('×') >= 0 ? s.replace(/[×*]/g, 'x') : s;
+    return s
+      .replace(DEC_COMMA, '$1.$2').replace(TIMES, 'x')
+      .replace(TRAIL0, function (m, a, b) { return b ? a + '.' + b : a; }) // 1,50 → 1.5, 1,0 → 1
       .replace(UNIT, '$1')                              // 2,5mm2 / 35 mm / 10ks → jen číslo
       .replace(WEIGHT, '$1$2')                          // 25 kg / 310 ml → 25kg / 310ml (25 kg ≠ 25 ml)
-      .replace(/(\d)\s*[x\/]\s*(?=\d)/g, '$1x');        // 120/100/4000, 120 x 100, 120×100 → 120x100x4000
+      .replace(MODULES, '$1m')                          // 24 modulů / 24 mod. → 24m (jako „24M“ v názvech rozvodnic)
+      .replace(DIM_SEP, '$1x');                         // 120/100/4000, 120 x 100, 120×100 → 120x100x4000
   }
+  var CODE_PLAIN = /^(?:[A-Za-z_-]|\d(?![mckMCK]))*$/, NON_ALNUM = /[^a-z0-9]/g;
   function compact(s) { return norm(s).replace(/[^a-z0-9]/g, ''); }
-  var isNum = function (t) { return /\d/.test(t); };
+  var isNum = function (t) { return DIGIT.test(t); };
 
-  function tokens(s, expand) {
-    var n = norm(s), out = [], m = n.match(TOK) || [];
+  function tokens(s, expand) { return tokensN(norm(s), expand); }
+  function tokensN(n, expand) {
+    var out = [], m = n.match(TOK) || [];
     for (var i = 0; i < m.length; i++) {
       var t = m[i];
       out.push(t);
+      // slova spojená lomítkem nebo tečkou (vypínač/senzor, zápust.hl.): i jednotlivá slova
+      if (!expand) continue;
+      var num = DIGIT.test(t);
+      if (!num) {
+        if (SLASHDOT.test(t)) t.split(SLASHDOT).forEach(function (p) { if (p.length >= 2) out.push(p); });
+        continue;
+      }
       // rozměr s písmennou předponou (M14x2000, IP66/67/69, AKU16/5): přidat i čistě číselný tvar
-      var pre = expand && t.match(/^[a-z]{1,3}(\d+(?:\.\d+)?x\d[\d.x]*)$/);
+      var pre = t.match(PREFIX_DIM);
       if (pre) { m.push(pre[1]); }
-      if (expand && isNum(t) && /[.x\/]/.test(t)) {
-        var simp = t.replace(/\.0+(?=[x\/]|$)/g, '');
+      if (DIM_CH.test(t)) {
+        var simp = t.replace(ZERO_DEC, '');
         if (simp !== t) out.push(simp);
-        if (/\d[x\/]|[x\/]\d/.test(simp)) {
-          var parts = simp.split(/[x\/]/);
+        if (DIM_PAIR.test(simp)) {
+          var parts = simp.split(XSLASH);
           parts.forEach(function (p) { if (p) out.push(p); });
           // dílčí rozměr ve správném pořadí: 2500x1250x18 → 2500x1250, 1250x18 (nikdy přeházeně)
-          if (parts.length >= 3 && parts.every(function (p) { return /^\d+(\.\d+)?$/.test(p); })) {
+          if (parts.length >= 3 && parts.every(function (p) { return PLAIN_NUM.test(p); })) {
             for (var len = 2; len < parts.length; len++)
               for (var st = 0; st + len <= parts.length; st++) out.push(parts.slice(st, st + len).join('x'));
           }
@@ -100,39 +197,11 @@
       }
     }
     // kódy se spojovníkem (221-413, CYKY-J): i spojený tvar, aby šel najít „221413“ / „cykyj“
-    if (expand) (n.match(/[a-z0-9]+(?:-[a-z0-9]+)+/g) || []).forEach(function (c) {
+    if (expand && n.indexOf('-') >= 0) (n.match(HYPH_CODE) || []).forEach(function (c) {
       if (isNum(c) || c.length <= 8) out.push(c.replace(/-/g, ''));
     });
     return out;
   }
-
-  function stem(t) {
-    if (t.length < 5 || !/^[a-z]+$/.test(t)) return t;
-    for (var i = 0; i < ENDINGS.length; i++) {
-      var e = ENDINGS[i];
-      if (t.length - e.length >= 4 && t.slice(-e.length) === e) return t.slice(0, -e.length);
-    }
-    return t;
-  }
-
-  function lev(a, b, max) {
-    if (Math.abs(a.length - b.length) > max) return max + 1;
-    var prev = [], cur, i, j;
-    for (j = 0; j <= b.length; j++) prev[j] = j;
-    for (i = 1; i <= a.length; i++) {
-      cur = [i];
-      var rowMin = i;
-      for (j = 1; j <= b.length; j++) {
-        var c = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-        cur[j] = c;
-        if (c < rowMin) rowMin = c;
-      }
-      if (rowMin > max) return max + 1;
-      prev = cur;
-    }
-    return prev[b.length];
-  }
-
   // ===== MNOŽSTVÍ V DOTAZU =====
   // „250 ks vrut 5x60“, „vrut 5x60 – 200 ks“, „20× OSB 18“, „kabel 3x2,5 50 m“ → {q, unit, query, raw}.
   // Převzato z Jardy (src/qty.js). Rozměry (8x200, 3x2,5) se za množství nikdy nepovažují; kg, l a ml
@@ -173,6 +242,87 @@
   // Dotaz bez typu („cyky 3x2,5“) najde všechny typy, dotaz s typem jen ten.
   var HYPHEN_TYPE = /([a-z0-9]*[a-z])-([a-z])(?![a-z0-9])/g;
 
+  // Kmen slova: odříznout běžnou českou koncovku. Od 3.3 i u krátkých slov (bílá/bílý/bílé → bil,
+  // bity → bit), kmen musí mít aspoň 3 písmena.
+  function stem(t) {
+    if (t.length < 4 || !/^[a-z]+$/.test(t)) return t;
+    for (var i = 0; i < ENDINGS.length; i++) {
+      var e = ENDINGS[i];
+      if (t.length - e.length >= 3 && t.slice(-e.length) === e) return t.slice(0, -e.length);
+    }
+    return t;
+  }
+
+  // ===== PŘEKLEPY (3.3) =====
+  // Damerau-Levenshtein (OSA) s váhami: přehozená sousední písmena 0,6; sousední klávesa (QWERTZ i QWERTY,
+  // mobilní klávesnice) 0,6; i/y 0,4; zdvojené písmeno navíc nebo chybějící 0,4; jinak 1.
+  var ADJ = (function () {
+    var layouts = [['qwertzuiop', 'asdfghjkl', 'yxcvbnm'], ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']], adj = {};
+    function link(a, b) { if (a && b && a !== b) adj[a + b] = adj[b + a] = 1; }
+    layouts.forEach(function (r) {
+      for (var y = 0; y < r.length; y++) for (var x = 0; x < r[y].length; x++) {
+        link(r[y][x], r[y][x + 1]);
+        if (y + 1 < r.length) { link(r[y][x], r[y + 1][x]); link(r[y][x], r[y + 1][x - 1]); }
+      }
+    });
+    return adj;
+  })();
+  function subCost(a, b) {
+    if (a === b) return 0;
+    if ((a === 'i' && b === 'y') || (a === 'y' && b === 'i')) return 0.4;
+    return ADJ[a + b] ? 0.6 : 1;
+  }
+  function gap(s, k) { return s[k] === s[k - 1] || s[k] === s[k + 1] ? 0.4 : 1; }
+  function dl(a, b, max) {
+    var la = a.length, lb = b.length, i, j;
+    if (Math.abs(la - lb) * 0.4 > max + 1e-9) return max + 1;
+    var p2 = null, p = [0], c;
+    for (j = 1; j <= lb; j++) p[j] = p[j - 1] + gap(b, j - 1);
+    for (i = 1; i <= la; i++) {
+      c = [p[0] + gap(a, i - 1)];
+      var rowMin = c[0];
+      for (j = 1; j <= lb; j++) {
+        var v = Math.min(p[j] + gap(a, i - 1), c[j - 1] + gap(b, j - 1), p[j - 1] + subCost(a[i - 1], b[j - 1]));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] && a[i - 1] !== a[i - 2]) v = Math.min(v, p2[j - 2] + 0.6);
+        c[j] = v;
+        if (v < rowMin) rowMin = v;
+      }
+      if (rowMin > max + 1e-9) return max + 1;
+      p2 = p; p = c;
+    }
+    return Math.round(p[lb] * 100) / 100;
+  }
+  // povolená „vzdálenost“ podle délky slova; kratší slova než 4 písmena se neopravují
+  function typoBudget(len) { return len >= 10 ? 2 : len >= 8 ? 1.5 : len >= 5 ? 1 : len === 4 ? 0.6 : 0; }
+
+  // Číslo smí pokračovat jen jednotkou (16 → 16a, 230 → 230v, 1 → 1p) nebo dalším rozměrem (120x120 → 120x120x5000).
+  // Jiné pokračování je jiný model: „shelly 1“ ≠ „shelly 1pm“, „m8“ ≠ „m80“.
+  var UNIT_SUFFIX = /^(?:a|ma|ka|v|kv|w|kw|va|kva|ah|mah|hz|mm|mm2|cm|m|ml|l|kg|g|p|lm|k|nm)$/;
+
+  // Synonyma: CONFIG.synonyms (slovo → alternativy, směrové) + CONFIG.synGroups (skupiny rovnocenných výrazů).
+  // Klíč i alternativa mohou být víceslovné („husi krk“ → „flexibilni nastavec“: obě slova musí být v produktu).
+  // Synonyma se hledají přesně (tvar nebo kmen), nikdy přes překlepy.
+  function buildSyn(cfg) {
+    var one = {}, phrase = {};
+    function key(k) { return k.split(' ').map(stem).join(' '); }
+    function put(k, alts) {
+      var exactOnly = k.charAt(0) === '=';                 // „=akumulatorovy“: jen tento tvar, ne kmen (akumulátor ≠ aku nářadí)
+      k = norm(k.replace(/^=/, '')).trim();
+      alts = alts.map(function (a) { return norm(a).trim(); }).filter(function (a) { return a && a !== k; });
+      if (!k || !alts.length) return;
+      var target = k.indexOf(' ') > 0 ? phrase : one, list = [k.indexOf(' ') > 0 ? key(k) : k];
+      if (k.indexOf(' ') < 0 && stem(k) !== k && !exactOnly) list.push(stem(k));
+      list.forEach(function (kk) {
+        var cur = target[kk] || (target[kk] = []);
+        alts.forEach(function (a) { if (cur.indexOf(a) < 0) cur.push(a); });
+      });
+    }
+    var s = cfg.synonyms || {};
+    for (var k in s) put(k, s[k]);
+    (cfg.synGroups || []).forEach(function (g) { g.forEach(function (w) { put(w, g); }); });
+    return { one: one, phrase: phrase };
+  }
+
   // „/ bal (1000 ks)“ – jen když index prodejní jednotku zná (nic se nedomýšlí).
   // Obsah balení se připíše, když je v jiné jednotce než prodej („/ bal (1000 ks)“, „/ ks (25 kg)“),
   // ne u „/ m (100 m)“ nebo „/ ks (1 ks)“, kde by mátl.
@@ -184,67 +334,165 @@
 
   function createEngine(data, cfg) {
     cfg = cfg || CONFIG;
-    var syn = cfg.synonyms || {};
-    var items = data.items, post = new Map(), codes = new Map(), names = [];
-    function add(t, id, w) {
-      var m = post.get(t);
-      if (!m) { m = new Map(); post.set(t, m); }
-      if ((m.get(id) || 0) < w) m.set(id, w);
+    var SYN = buildSyn(cfg);
+    var items = data.items, N = items.length;
+    // posting: slovo → { ids: [...], w: [...] } (ids vzestupně, w = váha × 10 – malá celá čísla šetří paměť). post = název, výrobce, kód, kategorie (list), klíčová slova;
+    // weak = nadřazené kategorie – použijí se jen pro slovo, které jinde v katalogu není („elektromaterial“).
+    var post = new Map(), weak = new Map(), codes = new Map(), names = new Array(N);
+    function add(map, t, id, w) {
+      var p = map.get(t);
+      if (!p) { p = { ids: [], w: [] }; map.set(t, p); }
+      var k = p.ids.length - 1;
+      if (k >= 0 && p.ids[k] === id) { if (p.w[k] < w) p.w[k] = w; } else { p.ids.push(id); p.w.push(w); }
     }
-    items.forEach(function (it, id) {
-      names[id] = norm(it[0]);
-      tokens(it[0], true).forEach(function (t) { add(t, id, 3); });
-      tokens(data.manus[it[4]], true).forEach(function (t) { add(t, id, 2); });
-      tokens(data.cats[it[6]], true).forEach(function (t) { add(t, id, 1); });
-      if (it[9]) tokens(it[9], true).forEach(function (t) { add(t, id, 1); }); // řada, typ, barva… z exportu
-      (it[5] || '').split(' ').forEach(function (c) {
-        if (!c) return;
-        var k = compact(c);
-        if (k.length >= 3) { if (!codes.has(k)) codes.set(k, []); codes.get(k).push(id); }
-        tokens(c, true).forEach(function (t) { add(t, id, 2); });
-      });
+    var cache = new Map();
+    function toks(s) {
+      var r = cache.get(s);
+      if (!r) { r = tokens(s, true).filter(function (t, i, a) { return a.indexOf(t) === i; }); cache.set(s, r); }
+      return r;
+    }
+    // Kategorie: list = silné slovo (váha 1). Nadřazená kategorie: úzká (nejvýš 2 % katalogu, min. 150 produktů –
+    // „Montážní pěny“, „Sádrokarton“) váha 0,8; široká („Spojovací materiál“, „Jističe, chrániče a spínací technika“)
+    // jen záloha (weak) – jistič pak nenajde celou kategorii relé, stykačů a chráničů.
+    var catLeaf = [], catMid = [], catParent = [], segs = [], pathCnt = new Map();
+    (data.cats || []).forEach(function (c, i) {
+      segs[i] = String(c || '').split('|').map(function (x) { return x.trim(); }).filter(function (x) { return x && x !== 'Heureka.cz'; });
     });
-    var vocab = Array.from(post.keys()), stems = new Map();
-    vocab.forEach(function (t) {
-      var s = stem(t);
-      if (!stems.has(s)) stems.set(s, []);
-      stems.get(s).push(t);
+    items.forEach(function (it) {
+      var sg = segs[it[6]] || [];
+      for (var k = 1; k < sg.length; k++) { var pth = sg.slice(0, k).join('|'); pathCnt.set(pth, (pathCnt.get(pth) || 0) + 1); }
     });
+    var narrow = Math.max(150, N * 0.02);
+    segs.forEach(function (sg, i) {
+      var mid = [], wide = [];
+      for (var k = 0; k < sg.length - 1; k++) ((pathCnt.get(sg.slice(0, k + 1).join('|')) || 0) <= narrow ? mid : wide).push(sg[k]);
+      catLeaf[i] = toks(sg[sg.length - 1] || '');
+      catMid[i] = toks(mid.join(' '));
+      catParent[i] = toks(wide.join(' '));
+    });
+    pathCnt = null;
+    var manuTok = (data.manus || []).map(function (m) { return toks(m || ''); });
+    var capsCnt = new Map();
+    var i, j, t, list;
+    for (var id = 0; id < N; id++) {
+      var it = items[id];
+      var nm = names[id] = norm(it[0]);
+      list = tokensN(nm, true);
+      for (i = 0; i < list.length; i++) add(post, list[i], id, 30);
+      // typové označení psané velkými písmeny (CYKY, CYKYLO, H07V): jen u nich smí známé slovo pokračovat (cyky → cykylo)
+      var caps = it[0].match(/\b[A-Z][A-Z0-9]{2,7}\b/g);
+      if (caps) for (i = 0; i < caps.length; i++) { var ct = caps[i].toLowerCase(); capsCnt.set(ct, (capsCnt.get(ct) || 0) + 1); }
+      list = manuTok[it[4]] || [];
+      for (i = 0; i < list.length; i++) add(post, list[i], id, 20);
+      var cs = (it[5] || '').split(' ');
+      for (j = 0; j < cs.length; j++) {
+        if (!cs[j]) continue;
+        // kód bez číslic s jednotkou a bez oddělovačů (EL_KAB_17022, VKS035035…) stačí převést na malá písmena
+        var nc = CODE_PLAIN.test(cs[j]) ? cs[j].toLowerCase() : norm(cs[j]), ck = nc.replace(NON_ALNUM, '');
+        if (ck.length >= 3) { var cl = codes.get(ck); if (!cl) codes.set(ck, cl = []); cl.push(id); }
+        list = tokensN(nc, true);
+        for (i = 0; i < list.length; i++) add(post, list[i], id, 20);
+      }
+      list = catLeaf[it[6]] || [];
+      for (i = 0; i < list.length; i++) add(post, list[i], id, 10);
+      list = catMid[it[6]] || [];
+      for (i = 0; i < list.length; i++) add(post, list[i], id, 8);
+      if (it[9]) { list = toks(it[9]); for (i = 0; i < list.length; i++) add(post, list[i], id, 10); } // řada, typ, barva… (feed + export)
+      list = catParent[it[6]] || [];
+      for (i = 0; i < list.length; i++) add(weak, list[i], id, 5);
+    }
+    cache = null;
+    var codeLike = {};
+    capsCnt.forEach(function (c, t) { var p = post.get(t); if (p && c * 2 >= p.ids.length) codeLike[t] = 1; });
+    capsCnt = null;
+    // slovník: kmeny, abecední pořadí (doplňování), přihrádky pro překlepy (první písmeno + délka)
+    var vocab = Array.from(post.keys());
+    weak.forEach(function (v, k) { if (!post.has(k)) vocab.push(k); });
+    vocab.sort();
+    var stems = new Map(), fz = new Map();
+    function bucket(w) {
+      if (w.length < 4 || !/^[a-z]+$/.test(w)) return;
+      var k = w[0] + w.length, b = fz.get(k);
+      if (!b) fz.set(k, b = []);
+      if (b[b.length - 1] !== w) b.push(w);
+    }
+    vocab.forEach(function (w) {
+      var s = stem(w), l = stems.get(s);
+      if (!l) stems.set(s, l = []);
+      l.push(w);
+      bucket(w);
+    });
+    // i slova ze slovníku synonym (multak, krimpovac, zkousecka…) – překlep v nich se opraví a rozvine
+    var synWords = {};
+    [SYN.one, SYN.phrase].forEach(function (m) {
+      for (var k in m) { k.split(' ').concat(m[k].join(' ').replace(/=/g, '').split(' ')).forEach(function (w) { synWords[w] = 1; }); }
+    });
+    for (var sw in synWords) if (!post.has(sw) && !weak.has(sw)) bucket(sw);
+    fz.forEach(function (b) { b.sort(); });
 
-    // exact = jen přesný tvar a kmen (pro synonyma – „zb“ nesmí chytat „zbytek“)
-    function matchToken(q, exact, noTypo) {
+    function exactKnown(w) { return post.has(w) || weak.has(w); }
+    function known(w) { return exactKnown(w) || stems.has(stem(w)) || !!SYN.one[w] || !!SYN.one[stem(w)]; }
+    function lower(q) { var lo = 0, hi = vocab.length; while (lo < hi) { var m = (lo + hi) >> 1; if (vocab[m] < q) lo = m + 1; else hi = m; } return lo; }
+
+    // Slovo → slova slovníku s násobkem: přesně 1, kmen 0,9, doplnění 0,75–0,5.
+    // Doplnit (vrut → vruty… ne, to je kmen; vru → vrut) jen slovo, které v katalogu samo není;
+    // číslo jen jednotkou nebo dalším rozměrem. opt.typing = psaní posledního slova (záložní pokus).
+    function expandWord(q, opt) {
       var res = new Map();
       function put(t, m) { if ((res.get(t) || 0) < m) res.set(t, m); }
-      if (post.has(q)) put(q, 1);
-      // typ za pomlčkou (cykyo, h07vk) bez kmene: „cykyo“ nesmí přes koncovku -o chytat „cyky“
-      if (!noTypo) (stems.get(stem(q)) || []).forEach(function (t) { put(t, 0.9); });
-      if (exact) return res;
-      var num = isNum(q);
-      // překlep: 1 znak od 5 písmen, 2 znaky až od 10 písmen; nikdy jen useknutý konec (chránička ≠ chránič)
-      var maxD = num || noTypo ? 0 : q.length >= 10 ? 2 : q.length >= 5 ? 1 : 0;
-      // číslo na konci dotazu se nikdy nedoplňuje: m8 ≠ m80, 18 ≠ 180, 2x1 ≠ 2x1.5.
-      // Pokračovat smí jen rozměr dalším rozměrovým polem (120x120 → 120x120x5000).
-      var endsNum = /\d$/.test(q);
-      for (var i = 0; i < vocab.length; i++) {
-        var t = vocab[i];
-        if (q.length >= 2 && t.length > q.length && t.lastIndexOf(q, 0) === 0) {
-          if (endsNum && /[\d.,]/.test(t[q.length])) continue;
-          put(t, 0.75 - Math.min(0.25, (t.length - q.length) * 0.02));
-        } else if (maxD && t[0] === q[0] && t.length >= 4 && q.lastIndexOf(t, 0) !== 0 && lev(q, t, maxD) <= maxD) {
-          put(t, maxD === 1 ? 0.6 : 0.5);
-        }
+      if (exactKnown(q)) put(q, 1);
+      if (!opt.noStem) (stems.get(stem(q)) || []).forEach(function (t) { put(t, 0.9); });
+      if (opt.exact || q.length < 2) return res;
+      var num = isNum(q), endsNum = /\d$/.test(q), isKnown = res.size > 0;
+      if (isKnown && !num && !opt.typing && !opt.wide && !codeLike[q]) return res;
+      for (var k = lower(q); k < vocab.length; k++) {
+        t = vocab[k];
+        if (t.lastIndexOf(q, 0) !== 0) break;
+        if (t.length === q.length) continue;
+        var rest = t.slice(q.length);
+        if (endsNum && /^[\d.,]/.test(rest)) continue;                         // m8 ≠ m80, 18 ≠ 180, 2x1 ≠ 2x1.5
+        if (isKnown && num && !opt.typing && !/^x\d/.test(rest) && !UNIT_SUFFIX.test(rest)) continue; // shelly 1 ≠ 1pm
+        if (isKnown && !num && !opt.typing && !opt.wide && !codeLike[t]) continue; // chránič ≠ chránička, kabel ≠ kabelový
+        put(t, 0.75 - Math.min(0.25, rest.length * 0.02));
       }
       return res;
     }
-    function bestMult(m) { var b = 0; m.forEach(function (v) { if (v > b) b = v; }); return b; }
-    function known(w) { return post.has(w) || stems.has(stem(w)); }
+
+    // Oprava překlepu: nejbližší slova slovníku (i synonym). Ne čísla, kódy a slova kratší než 4 písmena.
+    // Useknutý nebo prodloužený konec není překlep (chránička ≠ chránič).
+    function correct(q, prefixToo) {
+      if (q.length < 4 || !/^[a-z]+$/.test(q)) return [];
+      var B = typoBudget(q.length), out = [], L = q.length, firsts = [q[0]];
+      if (q[1] !== q[0]) firsts.push(q[1]);
+      for (var f = 0; f < firsts.length; f++) for (var len = L - 3; len <= L + (prefixToo ? 12 : 3); len++) {
+        var b = fz.get(firsts[f] + len);
+        if (!b) continue;
+        for (var k = 0; k < b.length; k++) {
+          var w = b[k];
+          if (f && !(w[0] === q[1] && w[1] === q[0])) continue;   // přehozená první dvě písmena
+          if (w.lastIndexOf(q, 0) === 0 || q.lastIndexOf(w, 0) === 0) continue;
+          if (prefixToo) {
+            if (w.length <= L) continue;
+            var d0 = dl(q, w.slice(0, L), 1);
+            if (d0 <= 1) out.push([w, d0 + 0.5]);
+          } else if (len <= L + 3) {
+            var d = dl(q, w, B);
+            if (d <= B) out.push([w, d]);
+          }
+        }
+      }
+      if (!out.length) return out;
+      out.sort(function (x, y) { return x[1] - y[1] || (x[0] < y[0] ? -1 : 1); });
+      var min = out[0][1];
+      return out.filter(function (x) { return x[1] <= min + 0.2; }).slice(0, 4);
+    }
 
     // spojené slovo: turbosroub → turbo + sroub (obě části musí v katalogu existovat)
     function splitCompound(q) {
       if (q.length < 7 || isNum(q)) return null;
-      for (var i = 3; i <= q.length - 3; i++) {
-        var a = q.slice(0, i), b = q.slice(i);
-        if (!STOP[a] && !STOP[b] && known(a) && known(b)) return [a, b];
+      for (var k = 3; k <= q.length - 3; k++) {
+        var a = q.slice(0, k), b = q.slice(k);
+        if (!STOP[a] && !STOP[b] && (exactKnown(a) || stems.has(stem(a))) && (exactKnown(b) || stems.has(stem(b)))) return [a, b];
       }
       return null;
     }
@@ -261,15 +509,51 @@
       take(qn);
       var chunks = qn.split(/\s+/).filter(Boolean);
       chunks.forEach(take);
-      for (var i = 0; i + 1 < chunks.length; i++) take(chunks[i] + chunks[i + 1]);
+      for (var k = 0; k + 1 < chunks.length; k++) take(chunks[k] + chunks[k + 1]);
+      for (k = 0; k + 2 < chunks.length; k++) take(chunks[k] + chunks[k + 1] + chunks[k + 2]);
       return found;
     }
+
+    // slova slovníku → skóre produktů (nejlepší pole × násobek); weak jen když silná pole nic nenajdou
+    function scoreVocab(m, mult) {
+      var sc = new Map();
+      [post, weak].some(function (map) {
+        m.forEach(function (mm, vt) {
+          var p = map.get(vt);
+          if (!p) return;
+          for (var k = 0; k < p.ids.length; k++) {
+            var s = p.w[k] * 0.1 * mm * mult, id = p.ids[k];
+            if ((sc.get(id) || 0) < s) sc.set(id, s);
+          }
+        });
+        return sc.size > 0;
+      });
+      return sc;
+    }
+    // alternativa synonyma: jedno nebo více slov (všechna musí sedět, přesně nebo kmenem)
+    function scoreAlt(alt) {
+      var ws = alt.split(' '), res = null;
+      for (var k = 0; k < ws.length; k++) {
+        if (STOP[ws[k]]) continue;
+        var eq = ws[k].charAt(0) === '=', s = scoreVocab(expandWord(eq ? ws[k].slice(1) : ws[k], { exact: true, noStem: eq }), 0.9);
+        if (!res) { res = s; continue; }
+        var nx = new Map();
+        res.forEach(function (v, id) { var o = s.get(id); if (o) nx.set(id, v + o); });
+        res = nx;
+        if (!res.size) break;
+      }
+      var n = ws.filter(function (w) { return !STOP[w]; }).length;
+      if (res && n > 1) res.forEach(function (v, id) { res.set(id, v / n * 1.1); });
+      return res || new Map();
+    }
+    function merge(into, sc) { sc.forEach(function (v, id) { if ((into.get(id) || 0) < v) into.set(id, v); }); return into; }
+    function synOf(w) { return SYN.one[w] || SYN.one[stem(w)] || null; }
 
     function result(scored, limit, terms, extra) {
       var r = {
         total: scored.length,
         terms: terms,
-        missing: [], rest: '', restTotal: 0,
+        missing: [], rest: '', restTotal: 0, corrected: [],
         items: scored.slice(0, limit || cfg.maxResults).map(function (x) {
           var it = items[x.id], cat = data.cats[it[6]] || '';
           return {
@@ -291,16 +575,18 @@
       return r;
     }
 
-    function search(query, limit, noRest) {
+    function search(query, limit, noRest, opt) {
+      opt = opt || {};
       var qn = norm(query).trim();
       if (!qn) return result([], limit, []);
+      // typ za pomlčkou: cyky-j → cyky + cykyj (jen když spojený tvar v katalogu je); wi-fi, z-wave → wifi, zwave
       var typed = {};
       var qh = qn.replace(HYPHEN_TYPE, function (all, a, b) {
-        if (!post.has(a + b)) return all;     // spojený tvar v katalogu není → beze změny
+        if (!post.has(a + b)) return all;
         typed[a + b] = 1;
         return a + ' ' + a + b;
-      });
-      var qts = tokens(qh, false).filter(function (t, i, a) { return a.indexOf(t) === i; });
+      }).replace(/\b([a-z]{1,3})-([a-z]{2,6})\b/g, function (all, a, b) { return exactKnown(a + b) && !exactKnown(a) ? a + b : all; });
+      var qts = tokens(qh, false).filter(function (t, k, a) { return a.indexOf(t) === k; });
       var req = qts.filter(function (t) { return !STOP[t]; });
       if (!req.length) req = qts;
       var exact = exactCodes(qn);
@@ -310,86 +596,149 @@
         tokens(norm(w).replace(HYPHEN_TYPE, '$1 $1$2'), false).forEach(function (t) { if (!origOf[t]) origOf[t] = w.replace(/^[„“"'(,.;:]+|[„“"'),.;:]+$/g, ''); });
       });
       var label = function (list) {
-        return list.map(function (t) { return origOf[t] || t; }).filter(function (w, i, a) { return a.indexOf(w) === i; });
+        return list.map(function (t) { return origOf[t] || t; }).filter(function (w, k, a) { return a.indexOf(w) === k; });
       };
 
-      var synTerms = [];
-      function score(q) {
-        var sc = new Map(), alts = [q].concat(syn[q] || syn[stem(q)] || []), best = 0;
-        alts.forEach(function (a, ai) {
-          var mt = matchToken(a, ai > 0, !!typed[a]);
-          if (ai && mt.size) synTerms.push(a);
-          if (!ai) best = bestMult(mt);
-          mt.forEach(function (mult, vt) {
-            post.get(vt).forEach(function (w, id) {
-              var s = w * mult * (ai ? 0.9 : 1);
-              if ((sc.get(id) || 0) < s) sc.set(id, s);
-            });
-          });
-        });
-        return { sc: sc, best: Math.max(best, sc.size && alts.length > 1 ? 0.9 : 0) };
+      // 1) spojit slova rozdělená mezerou: „seh lly“ → shelly, „multi metr“ → multimetr, „gen 3“ → gen3
+      var words = [], pairAlt = {};
+      for (var k = 0; k < req.length; k++) {
+        var a = req[k], b = req[k + 1];
+        // číslo + písmena modelu: „shelly 1 pm“ → 1pm (jen když spojený tvar v katalogu je; je-li „pm“ i samo, obojí)
+        if (b && /^[0-9]+$/.test(a) && /^[a-z]{1,3}$/.test(b) && exactKnown(a + b) && !(typed[a] || typed[b])) {
+          if (exactKnown(b)) pairAlt[a + b] = a + ' ' + b;
+          words.push(a + b); origOf[a + b] = (origOf[a] || a) + ' ' + (origOf[b] || b); k++; continue;
+        }
+        if (b && /^[a-z]+$/.test(a) && /^[a-z0-9]+$/.test(b) && !(isNum(a) && isNum(b))) {
+          var jn = a + b, alpha = /^[a-z]+$/.test(b);
+          var ok = exactKnown(jn) && (alpha || !exactKnown(a) || a.length <= 3) && !(typed[a] || typed[b]);
+          if (!ok && alpha && !known(a) && !known(b) && jn.length >= 5 && correct(jn).length) ok = true;
+          if (!ok && alpha && (!known(a) || !known(b)) && Math.min(a.length, b.length) <= 3 && correct(jn).length) ok = true;
+          if (ok) {
+            // obě slova jsou v katalogu i samostatně („sds plus“ × „sdsplus“): spojený tvar jen jako další možnost
+            if (alpha && exactKnown(a) && exactKnown(b)) pairAlt[jn] = a + ' ' + b;
+            words.push(jn); origOf[jn] = (origOf[a] || a) + ' ' + (origOf[b] || b); k++; continue;
+          }
+        }
+        words.push(a);
       }
 
-      // spojená slova rozdělit, když samy nic přesného nenajdou
-      var words = [], per = [];
-      req.forEach(function (q) {
-        var r = score(q), parts = r.best < 0.75 ? splitCompound(q) : null;
-        if (parts) parts.forEach(function (p) { words.push(p); per.push(score(p).sc); if (!origOf[p]) origOf[p] = origOf[q] || q; });
-        else { words.push(q); per.push(r.sc); }
-      });
+      // 2) jednotky dotazu: víceslovné synonymum („husi krk“) nebo jedno slovo
+      var units = [], terms = [], corrected = [];
+      for (k = 0; k < words.length; k++) {
+        var pk = words[k + 1] && SYN.phrase[stem(words[k]) + ' ' + stem(words[k + 1])];
+        if (pk) {
+          var sc0 = new Map();
+          [words[k] + ' ' + words[k + 1]].concat(pk).forEach(function (alt) { merge(sc0, scoreAlt(alt)); terms.push.apply(terms, alt.replace(/=/g, '').split(' ')); });
+          units.push({ label: [words[k], words[k + 1]], sc: sc0 });
+          k++;
+          continue;
+        }
+        if (pairAlt[words[k]]) {
+          var sc1 = scoreAlt(words[k]);
+          merge(sc1, scoreAlt(pairAlt[words[k]]));
+          terms.push.apply(terms, [words[k]].concat(pairAlt[words[k]].split(' ')));
+          units.push({ label: [words[k]], sc: sc1 });
+          continue;
+        }
+        units.push(unitFor(words[k], k === words.length - 1));
+      }
+      function unitFor(q, isLast) {
+        // slangové slovo ze slovníku, které v katalogu doslova není (krimpovač, fíčko): jen jeho synonyma,
+        // ne kmen a doplnění (krimpovač ≠ „kontakt krimpovací“)
+        var slang = !exactKnown(q) && !!synOf(q);
+        var o = { label: [q] }, m = expandWord(q, { noStem: !!typed[q] || slang, exact: slang, typing: opt.typing && isLast, wide: opt.wide });
+        var sc = scoreVocab(m, 1);
+        m.forEach(function (v, t) { terms.push(t); });
+        var syn = synOf(q);
+        if (syn) syn.forEach(function (alt) { var s = scoreAlt(alt); if (s.size) terms.push.apply(terms, alt.replace(/=/g, '').split(' ')); merge(sc, s); });
+        if (!sc.size && !known(q) && !isNum(q)) {
+          // spojené slovo (turbošroub), pak překlep (shlelly → shelly), při psaní i začátek slova (zkousce… → zkousecka)
+          var parts = splitCompound(q);
+          if (parts) {
+            var u1 = unitFor(parts[0]), u2 = unitFor(parts[1]);
+            u1.sc.forEach(function (v, id) { var w2 = u2.sc.get(id); if (w2) sc.set(id, v + w2); });
+            if (sc.size) { o.label = parts; parts.forEach(function (p) { if (!origOf[p]) origOf[p] = origOf[q] || q; }); }
+          }
+          var cands = sc.size ? [] : correct(q);
+          if (!cands.length && !sc.size && isLast && q.length >= 5) cands = correct(q, true);
+          cands.forEach(function (c) {
+            var cs = synOf(c[0]), mult = Math.max(0.4, 0.62 - 0.08 * c[1]);
+            var s = scoreVocab(cs && !exactKnown(c[0]) ? new Map() : expandWord(c[0], { exact: true }), mult);
+            if (cs) cs.forEach(function (alt) { scoreAlt(alt).forEach(function (v, id) { v *= mult; if ((s.get(id) || 0) < v) s.set(id, v); }); });
+            if (s.size) { merge(sc, s); corrected.push({ from: origOf[q] || q, to: c[0] }); terms.push(c[0]); if (cs) cs.forEach(function (alt) { terms.push.apply(terms, alt.replace(/=/g, '').split(' ')); }); }
+          });
+        }
+        o.sc = sc;
+        return o;
+      }
 
       // Nic se nedomýšlí: když některé slovo nebo číslo nic nenajde, nebo žádný produkt nesplní všechna,
       // výsledek je prázdný. Širší hledání (jen slova, která něco najdou) se nabídne jako volba zákazníka.
       function none(missing, keepIdx) {
-        var kwIdx = keepIdx.filter(function (i) { return !isNum(words[i]); });
-        var rest = label(keepIdx.map(function (i) { return words[i]; })).join(' '), restTotal = 0;
+        var kwIdx = keepIdx.filter(function (x) { return !isNum(units[x].label.join(' ')); });
+        var rest = label([].concat.apply([], keepIdx.map(function (x) { return units[x].label; }))).join(' '), restTotal = 0;
         if (rest && kwIdx.length && !noRest) restTotal = search(rest, 1, true).total;
         return result([], limit, [], { missing: label(missing), rest: restTotal ? rest : '', restTotal: restTotal });
       }
       var missing = [], keep = [];
-      words.forEach(function (q, i) { if (per[i].size) keep.push(i); else missing.push(q); });
+      units.forEach(function (u, x) { if (u.sc.size) keep.push(x); else missing.push.apply(missing, u.label); });
       if (!exact.length && missing.length) return none(missing, keep);
 
       var acc = new Map();
-      per.forEach(function (sc) {
-        sc.forEach(function (s, id) {
-          var a = acc.get(id) || { s: 0, n: 0 };
-          a.s += s; a.n++;
-          acc.set(id, a);
+      units.forEach(function (u) {
+        u.sc.forEach(function (s, id) {
+          var A = acc.get(id);
+          if (!A) acc.set(id, A = { s: 0, n: 0, strong: 0 });
+          A.s += s; A.n++;
+          if (s >= 2.7) A.strong++;
         });
       });
-      var need = Math.max(words.length, 1), pool = [];
-      acc.forEach(function (a, id) { if (a.n === need) pool.push(id); });
+      var need = Math.max(units.length, 1), pool = [];
+      acc.forEach(function (A, id) { if (A.n === need) pool.push(id); });
       if (!pool.length && !exact.length) {
         // každé slovo něco najde, ale ne společně: nabídnout dotaz bez čísel/rozměrů (pokud nějaké jsou)
         var nums = [], wordIdx = [];
-        words.forEach(function (w, i) { if (isNum(w)) nums.push(w); else wordIdx.push(i); });
+        units.forEach(function (u, x) { if (isNum(u.label.join(' '))) nums.push.apply(nums, u.label); else wordIdx.push(x); });
         return nums.length && wordIdx.length ? none(nums, wordIdx) : result([], limit, []);
       }
       // přesný kód (EAN, kód, objednací kód) má vždy přednost
-      exact.forEach(function (id) { if (pool.indexOf(id) < 0) pool.push(id); if (!acc.has(id)) acc.set(id, { s: 0, n: need }); });
+      exact.forEach(function (id) { if (pool.indexOf(id) < 0) pool.push(id); if (!acc.has(id)) acc.set(id, { s: 0, n: need, strong: 0 }); });
       var joined = (qn.match(/[a-z0-9]+(?:-[a-z0-9]+)+/g) || []).map(function (c) { return c.replace(/-/g, ''); });
+      var numTok = words.filter(function (w) { return isNum(w); });
       var scored = pool.map(function (id) {
-        var a = acc.get(id), it = items[id], s = a.s * (a.n / need);
-        if (names[id].lastIndexOf(qn, 0) === 0) s += 2;
-        else if (names[id].indexOf(qn) >= 0) s += 1.5;
+        var A = acc.get(id), it = items[id], s = A.s * (A.n / need), nm = names[id];
+        var ph = phraseAt(nm, qn);                                         // celý dotaz jako slova v názvu („shelly 1“ ≠ „shelly 1pm“)
+        if (ph === 0) s += 2;
+        else if (ph > 0) s += 1.5;
+        if (need > 1 && A.strong === need) s += 1;                        // všechna slova přímo v názvu
         if (exact.indexOf(id) >= 0) s += 100;
-        joined.forEach(function (j) { var m = post.get(j); if (m && m.has(id)) s += 1; }); // GEOS-L, CYKY-J, 221-413
-        if (it[7]) s += 0.3;
-        s += 0.3 / (1 + names[id].length / 40);
+        joined.forEach(function (j) { var p = post.get(j); if (p && p.ids.indexOf(id) >= 0) s += 1; }); // GEOS-L, CYKY-J, 221-413
+        numTok.forEach(function (w) { var p = post.get(w); if (p && weightOf(p, id) >= 3) s += 0.5; }); // přesný model / rozměr v názvu
+        if (it[7]) s += 0.25;                                                // skladem – jen při podobné relevanci
+        s += 0.3 / (1 + nm.length / 40);
         return { id: id, s: s };
-      }).sort(function (x, y) { return y.s - x.s; });
-      return result(scored, limit, words.concat(words.map(stem), synTerms));
+      }).sort(function (x, y) { return y.s - x.s || x.id - y.id; });
+      var seenT = {};
+      terms = words.concat(words.map(stem), terms).filter(function (t) { if (seenT[t]) return false; seenT[t] = 1; return true; });
+      return result(scored, limit, terms, { corrected: corrected });
     }
+    function phraseAt(nm, q) {
+      for (var at = nm.indexOf(q); at >= 0; at = nm.indexOf(q, at + 1)) {
+        if ((at === 0 || !/[a-z0-9]/.test(nm[at - 1])) && !/[a-z0-9]/.test(nm[at + q.length] || '')) return at;
+      }
+      return -1;
+    }
+    function weightOf(p, id) { var lo = 0, hi = p.ids.length - 1; while (lo <= hi) { var m = (lo + hi) >> 1; if (p.ids[m] === id) return p.w[m] * 0.1; if (p.ids[m] < id) lo = m + 1; else hi = m - 1; } return 0; }
+
     // v3.1: záložní varianty dotazu, jen když původní dotaz nic nenašel (wago221 → wago 221, vrty → vruty, VR_2425 → VR 2425)
-    var TYPO = { vrty: 'vruty', vruti: 'vruty', vrut: 'vrut', hmozdinki: 'hmozdinky', hmozdinka: 'hmozdinka', silikom: 'silikon' };
+    var TYPO = { vrty: 'vruty', vruti: 'vruty', hmozdinki: 'hmozdinky', silikom: 'silikon' };
     function altQueries(q) {
       var out = [], a;
       a = q.replace(/([a-zA-Z]{2,})(\d)/g, '$1 $2').replace(/(\d)([a-zA-Z]{3,})/g, '$1 $2');
       if (a !== q) out.push(a);
       a = q.replace(/[_]+/g, ' ');
       if (a !== q) out.push(a);
-      a = q.replace(/[A-Za-z\u00C0-\u017F]+/g, function (w) { var k = norm(w); return TYPO[k] && TYPO[k] !== k ? TYPO[k] : w; });
+      a = q.replace(/[A-Za-z\u00C0-\u017F]+/g, function (w) { var k = norm(w); return TYPO[k] || w; });
       if (a !== q) out.push(a);
       return out;
     }
@@ -397,6 +746,12 @@
       query = String(query || '');
       var r = search(query, limit, noRest);
       if (r && r.total) return r;
+      // poslední slovo se ještě píše: „shelly 1p“ → doplnit i známé slovo (1p → 1pm), jen když jinak nic
+      var rt = search(query, limit, noRest, { typing: true });
+      if (rt && rt.total) return rt;
+      // pořád nic: známá slova i jako začátek delších („flexi nástavec“ → flexibilní), čísla dál přesně
+      var rw = search(query, limit, noRest, { typing: true, wide: true });
+      if (rw && rw.total) return rw;
       // Množství v dotazu („250 ks vrut 5x60“, „vrut 5x60 200 ks“, „20× osb 18“) se bez úpravy hledá jako
       // rozměr a nic nenajde. Pak se zkusí dotaz bez množství. Jen tehdy: „prodlužovačka 5 m“ nebo
       // „3m páska“ něco najdou a zůstanou beze změny (5 m je tu délka výrobku, 3M značka).
@@ -406,17 +761,17 @@
         if (rq && rq.total) return rq;
       }
       var alts = altQueries(query);
-      for (var i = 0; i < alts.length; i++) {
-        var r2 = search(alts[i], limit, noRest);
+      for (var k = 0; k < alts.length; k++) {
+        var r2 = search(alts[k], limit, noRest);
         if (r2 && r2.total) return r2;
       }
       return r;
     }
-    return { search: searchFB, size: items.length };
+    return { search: searchFB, size: items.length, vocabSize: vocab.length };
   }
 
   if (typeof window === 'undefined') {
-    module.exports = { createEngine: createEngine, norm: norm, tokens: tokens, stem: stem, parseQty: parseQty, unitLabel: unitLabel, VERSION: VERSION, CONFIG: CONFIG };
+    module.exports = { createEngine: createEngine, norm: norm, tokens: tokens, stem: stem, dl: dl, parseQty: parseQty, unitLabel: unitLabel, VERSION: VERSION, CONFIG: CONFIG };
     return;
   }
 
@@ -509,7 +864,7 @@
   }
 
   // ===== UI =====
-  var activeInput = null, results = [], cursor = -1, lastQuery = '', idleTimer = null, lastTracked = '', lastTotal = 0, lastMissing = '';
+  var activeInput = null, results = [], cursor = -1, lastQuery = '', idleTimer = null, lastTracked = '', lastTotal = 0, lastMissing = '', lastCorrected = '';
   var fmt = function (n) {
     if (n == null) return '';
     return new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n) + ' Kč';
@@ -546,6 +901,11 @@
   function render(q, res, isExpanded, note) {
     results = res.items; cursor = -1; lastTotal = res.total; expanded = !!isExpanded;
     lastMissing = (res.missing || []).join(' ');
+    lastCorrected = corrText(res);
+    if (!note && res.items.length && res.corrected && res.corrected.length) {
+      note = 'Hledáme i: ' + res.corrected.map(function (c) { return '„' + esc(shownWord(c.to, res.items)) + '“'; })
+        .filter(function (x, k, a) { return a.indexOf(x) === k; }).slice(0, 3).join(', ');
+    }
     var shopBtn = '<button type="button" class="ps-all ps-shop" data-i="shop">Hledat „' + esc(activeInput ? activeInput.value.trim() : q) + '“ v celém e-shopu</button>';
     if (!res.items.length) {
       restQuery = res.rest || '';
@@ -575,6 +935,16 @@
     open();
     if (expanded) panel.scrollTop = 0;
   }
+
+  // opravené slovo v podobě z názvu produktu (zkousecka → zkoušečka), jinak jak je
+  function shownWord(w, items) {
+    for (var i = 0; i < Math.min(items.length, 8); i++) {
+      var ws = items[i].name.split(/[\s,;:()\/–-]+/);
+      for (var k = 0; k < ws.length; k++) if (norm(ws[k]).replace(/[^a-z0-9]/g, '') === w) return ws[k].toLowerCase();
+    }
+    return w;
+  }
+  function corrText(res) { return (res.corrected || []).map(function (c) { return c.from + '>' + c.to; }).join(' '); }
 
   function expand() {
     if (!engine || !lastQuery) return;
@@ -617,7 +987,9 @@
     idleTimer = setTimeout(function () {
       if (q.length < 3 || q === lastTracked) return;
       lastTracked = q;
-      track('naseptavac_hledani', { search_term: q, pocet_vysledku: lastTotal });
+      var ev = { search_term: q, pocet_vysledku: lastTotal };
+      if (lastCorrected) ev.oprava = lastCorrected; // opravený překlep (shlelly>shelly) – podklad pro slovník
+      track('naseptavac_hledani', ev);
       if (!lastTotal) track('naseptavac_nic', { search_term: q, chybi: lastMissing });
     }, 1500);
   }
@@ -690,7 +1062,9 @@
     if (q.length < CONFIG.minChars) return;
     load().then(function (e) {
       var res = e.search(q, CONFIG.expandLimit);
-      track('naseptavac_stranka', { search_term: q, pocet_vysledku: res.total, chybi: (res.missing || []).join(' ') });
+      var ev = { search_term: q, pocet_vysledku: res.total, chybi: (res.missing || []).join(' ') };
+      if (corrText(res)) ev.oprava = corrText(res);
+      track('naseptavac_stranka', ev);
       if (!res.total && !res.rest) return; // nic a nic širšího k nabídnutí → stránka Shoptetu beze změny
       var content = document.getElementById('content');
       if (!content) return;

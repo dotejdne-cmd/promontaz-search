@@ -2,8 +2,9 @@
 
 Vlastní našeptávač a fulltext pro promontaz.cz. Provoz zdarma na GitHub Pages.
 
-- `build-index.mjs` – každou noc stáhne Heureka feed, doplní produkty, které ve feedu chybí (ze sitemap a stránek produktů), a postaví `index.json`
-- `keywords.json` – vyhledávací slova z exportu produktů (řada, typ, barva, objednací kód, vedlejší kategorie). Jen veřejné údaje – žádné nákupní ceny, marže ani sklad.
+- `build-index.mjs` – každou noc stáhne Heureka feed, doplní produkty, které ve feedu chybí (ze sitemap a stránek produktů), a postaví `index.json`; při jakékoli chybě zveřejní poslední funkční index (viz „Indexace“)
+- `build-feed.mjs` – čtení feedu (parametry, objednací kód), stahování s opakováním a kontrola hotového indexu
+- `keywords.json` – doplňková slova z exportu produktů (vedlejší kategorie aj.). **Od 12/2026 nepovinné**: parametry a objednací kódy se berou automaticky z feedu. Jen veřejné údaje – žádné nákupní ceny, marže ani sklad.
 - `search.js` – našeptávač, vkládá se do Shoptetu jedním řádkem
 - `demo.html` – testovací stránka mimo e-shop
 - `.github/workflows/build.yml` – noční automatické sestavení a zveřejnění
@@ -25,10 +26,24 @@ V `search.js` je `mode: 'all'` (pro všechny). Pro testování jen u sebe změň
 V Shoptetu smaž řádek se skriptem. Vrátí se původní vyhledávání.
 
 ## Aktualizace klíčových slov
-Nový export produktů (xlsx) převést na `keywords.json` (jen veřejné sloupce) a nahrát sem. Nové produkty se do vyhledávání dostanou i bez toho – jen bez doplňkových slov.
+Není nutná. Nové produkty, značky, kategorie, EAN, objednací kódy a veřejné technické parametry (řada, typ, barva, proud, napětí, počet pólů, krytí, závit, DIN…) se každou noc načtou z Heureka feedu. `keywords.json` (export xlsx → jen veřejné sloupce) jen doplňuje vedlejší kategorie; kdo ho nenahraje, o nic podstatného nepřijde.
+
+## Indexace (od 12/2026)
+Zdroje: **Heureka feed** (`/heureka/export/products.xml`: název, URL, obrázek, cena, výrobce, EAN, kód, objednací kód, kategorie, sklad, varianty, `PARAM`) + **sitemap a stránky produktů** pro to, co ve feedu chybí (OSB, hranoly…). Google feed (`/google/export/products.xml`) nic navíc nemá (bez parametrů, bez objednacího kódu) – nepoužívá se.
+
+Chyby v 11–12/2026 (Actions): feed vracel **HTTP 403 „Access temporarily blocked“** – ochrana Shoptetu dočasně blokuje IP adresu, ze které přišlo mnoho požadavků (sdílené adresy GitHub Actions). Nejde o špatnou adresu feedu ani o chybějící přihlášení. Proto:
+- stahování feedu: 3 pokusy s rostoucí pauzou; stránka blokace se pozná a neopakuje se zbytečně; `FEED_URL` (secret) jen přepíše adresu
+- **když feed nejde, je neúplný (chybí `</SHOP>`) nebo hotový index neprojde kontrolou, zveřejní se beze změny poslední funkční index** z webu a `status.json` = `{"stav":"zaloha","duvod":…}`; workflow skončí varováním, ne chybou
+- kontrola indexu před zveřejněním: aspoň 1000 produktů, úbytek proti minulému nejvýš `MAX_DROP` (10 %), u ≥ 95 % cena, žádná položka bez názvu a URL, a „kanárkové“ dotazy (jistič, cyky 3x2,5, osb 18, vrut 5x80, silikon…) musí najít aspoň tolik co minule – stabilní i nová verze vyhledávání
+- stránky produktů: nejvýš 3 současně s pauzou; při blokaci se zbytek přeskočí a produkty se převezmou z minulého indexu
+- druhý noční běh (14:40 UTC) a druhý pokus o nasazení Pages (chyby „Multiple artifacts“ / „Fetching artifact metadata failed“ z 8.–9. 12.)
+- `status.json` na webu: stav, počet produktů (z feedu / převzatých), čas sestavení. Poslední krok workflow selže, je-li index starší než 3 dny (`tools/check-status.mjs`) – GitHub pošle e-mail.
 
 ## Měření v GA4
-Události `naseptavac_hledani` (search_term, pocet_vysledku), `naseptavac_klik` (search_term, pozice, produkt), `naseptavac_vse` (rozbalení všech výsledků) a `naseptavac_nic` (dotazy bez výsledku).
+Události `naseptavac_hledani` (search_term, pocet_vysledku; od 3.3 i `oprava` = opravený překlep `shlelly>shelly`), `naseptavac_klik` (search_term, pozice, produkt), `naseptavac_vse` (rozbalení všech výsledků) a `naseptavac_nic` (dotazy bez výsledku).
+
+### Slovník z reálných dotazů
+`node tools/ga4-navrhy.mjs export.csv > navrhy.md` – export z GA4 (Prozkoumat → volný formát: Název události × search_term, příp. chybi, oprava; Počet událostí). Vypíše dotazy, které pořád nic nenajdou, s nejbližšími slovy katalogu; dotazy, které dnes už něco najdou (ověřit); nejčastější opravy překlepů; časté dotazy bez kliknutí. **Nic nemění** – synonymum přidá člověk do `CONFIG.synonyms` v `search-v3.js` a do `test/dotazy.mjs` přidá dotaz s očekáváním. Pravidla: jen technicky rovnocenné výrazy (slang → odborný název); nikdy nepárovat odlišné výrobky (jistič ≠ proudový chránič, chránička ≠ chránič, bezkontaktní ≠ dvoupólová zkoušečka, Shelly 1 ≠ Shelly 1PM, akumulátor ≠ aku nářadí); čísla, kódy, normy a modely se nikdy neopravují ani nedoplňují. Výraz, jehož význam není jistý (např. „vadaska“), se nepřidává.
 
 ## Verze 3 (`search-v3.js`)
 Změny proti v2 (v2 zůstává beze změny jako záloha):
@@ -60,6 +75,18 @@ Index – položka `[název, url, obrázek, cena, výrobce, kódy, kategorie, sk
 
 Regrese starý × nový v3: `npm run regress -- cesta/k/index.json main` (dotazy v `tools/regress-queries.txt`, `--md` = tabulka).
 
+### v3.3 – 12/2026: překlepy, oborový slovník, relevance, rychlost
+- **překlepy**: vážená Damerau-Levenshteinova vzdálenost – přehozená sousední písmena (`shlelly`, `jisitc`), chybějící a zdvojená písmena (`multimter`, `shellly`), sousední klávesy QWERTZ/QWERTY (`kabrl`, `zasuvja`), i/y; spojená i rozdělená slova (`seh lly`, `multi metr`, `shelly 1 pm`, `shelly gen 3`), chybějící diakritika, mezery navíc. Přesná shoda vždy vyhrává; čísla, EAN, kódy, normy a modely se nikdy neopravují. Opravené slovo se ukáže nad výsledky („Hledáme i: „zkoušečka““).
+- **oborový slovník** (`CONFIG.synonyms`, i víceslovný): fíčko/proudák/RCD → proudový chránič, RCBO, mulťák, klešťák, krimpovačky, odizolovačky, akučka, smart home ↔ chytrá domácnost, měřák spotřeby, husí krk, závitovka, wagovka, osbčko, penetrák, perlinka, terasovka, imbus ↔ inbus, inox ↔ nerez, libela ↔ vodováha, bit → hrot, vrták do betonu, pistole na silikon… Slangové slovo, které v katalogu není, hledá jen přes svá synonyma (`krimpovač` nenajde „kontakt krimpovací“).
+- **relevance**: název 3 × výrobce a kódy 2 × kategorie a parametry 1; široké nadřazené kategorie („Jističe, chrániče a spínací technika“) jen jako záloha – `jistič` už nevrací stovky relé a stykačů. Shoda celé fráze na hranici slova (`shelly 1` ≠ `shelly 1PM`), číslo z dotazu v názvu, sklad jen při podobné relevanci. Pořadí slov nehraje roli.
+- **parametry z feedu**: `jistič 16a`, `chránič 30ma 4p`, `zásuvka ip44`, `bezhalogenový`, objednací kód HASPL (`VKS080050ZHDTXZZ00200`).
+- **rychlost**: dotaz 7–8× rychlejší, sestavení indexu o 15–40 % rychlejší (podrobně `tools/porovnani.mjs`, `tools/perf-browser.mjs`).
+
+### Testy a srovnání
+- `npm test` – všechny testy; `test/dotazy.mjs` = **regresní sada 330+ dotazů** (spojovací materiál, chemie, dřevo, elektro, měřicí technika, chytrá domácnost, nářadí, kódy a EAN, překlepy, slang, technické parametry, negativní dotazy) nad snímkem skutečného indexu 12/2026 (`test/data/index-2026-12-09.json.gz`, bez obrázků) + vzorkem připravovaného sortimentu (`test/data/novinky.json`: Shelly, Sonoff, měřicí technika, KNIPEX, Bosch… – smyšlené kódy `TST_*`, generuje `tools/mk-novinky.mjs`).
+- `node tools/porovnani.mjs [--md]` – stabilní verze × kandidát: úspěšnost sady po skupinách, zhoršení/zlepšení, rychlost.
+- `node tools/perf-browser.mjs [--x 1,4,6] [--scale 2]` – Chromium se zpomaleným CPU (4× ≈ střední mobil, 6× ≈ slabý), `--scale 2` = 32 000 produktů.
+
 
 ## Vydání a rollback (od 11/2026)
 Shoptet vkládá `search-v3.js` **pro všechny** (bez `data-mode`). Proto se verze nepřepisují, ale přepínají:
@@ -68,4 +95,5 @@ Shoptet vkládá `search-v3.js` **pro všechny** (bez `data-mode`). Proto se ver
 - `search-v3.js` v repu = nejnovější verze, zveřejní se jako `search-v3-next.js`
 - vyzkoušet novou verzi jen ve svém prohlížeči: https://www.promontaz.cz/?psearch3=next (pamatuje si to), zpět: `?psearch3=stable`. Panel nové verze má `data-version`.
 - vydání: zkopírovat `search-v3.js` → `versions/search-v3-<nová>.js`, `psearch.stable` = nová, push do `main`
+- **kandidát 3.3.0** (12/2026): po sloučení do `main` je na `?psearch3=next`; stabilní zůstává 3.2.0. Přepnutí až po ověření: `cp search-v3.js versions/search-v3-3.3.0.js`, `psearch.stable` = `3.3.0`. Nový index je kompatibilní i se 3.2.0 a Jardou (pozice 0–9 beze změny, jen bohatší klíčová slova).
 - **rollback**: `psearch.stable` = předchozí verze, commit do `main`; nejrychleji Actions → „Vyhledávací index“ → Run workflow → zaškrtnout „rychle“ (index se převezme z webu, ~1 min). Prohlížeče a CDN drží soubor nejvýš 10 min (`max-age=600`).
