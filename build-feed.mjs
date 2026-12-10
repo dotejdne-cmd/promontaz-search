@@ -84,7 +84,8 @@ export function parseFeed(xml) {
     const url = tag(b, 'URL');
     if (!name || !url) continue;
     const key = url.split('?')[0].split('#')[0];
-    const price = parseFloat(tag(b, 'PRICE_VAT').replace(/\s/g, '').replace(',', '.'));
+    const price0 = parseFloat(tag(b, 'PRICE_VAT').replace(/\s/g, '').replace(',', '.'));
+    const price = price0 > 0 ? price0 : NaN;   // 0 / chybí = „Na dotaz“
     const codes = [tag(b, 'ITEM_ID'), tag(b, 'PRODUCTNO'), tag(b, 'EAN')].filter(Boolean);
     const stock = tag(b, 'DELIVERY_DATE') === '0' ? 1 : 0;
     const params = [...b.matchAll(/<PARAM_NAME>([\s\S]*?)<\/PARAM_NAME>\s*<VAL>([\s\S]*?)<\/VAL>/gi)].map(m => [decode(m[1]), decode(m[2])]);

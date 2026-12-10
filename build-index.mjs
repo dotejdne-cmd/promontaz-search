@@ -43,6 +43,8 @@ const PREV_INDEX = process.env.PREV_INDEX_URL ?? 'https://dotejdne-cmd.github.io
 const UNIT_PAGES = Number(process.env.UNIT_PAGES ?? 200);
 const UNIT_MAX_AGE = Number(process.env.UNIT_MAX_AGE ?? 14);   // dní; starší jednotka se zahodí (nic nezůstane zastaralé)
 const RETRY_DELAY = Number(process.env.RETRY_DELAY_MS ?? 20000);
+const CARRY_MAX_AGE = Number(process.env.CARRY_MAX_AGE ?? 7);   // dní: produkt převzatý z minulého indexu (stránka/sitemap nedostupná) po týdnu vypadne
+const TODAY = Math.floor(Date.now() / 864e5);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const log = (m) => console.warn(`  ${m}`);
 const warn = (m) => console.log(`::warning::${m}`);
@@ -61,9 +63,14 @@ if (PREV_INDEX) {
 }
 const prevByUrl = new Map();
 if (prev) prev.items.forEach(it => prevByUrl.set((prev.base || '') + it[1], it));
+const carryDay = {};   // adresa → den, kdy byl produkt poprvé převzat z minulého indexu (zapisuje se do indexu: carry)
+let carryExpired = 0;
 function fromPrev(url) {
   const it = prevByUrl.get(url);
   if (!it) return null;
+  const first = (prev.carry && prev.carry[url]) ?? TODAY;
+  if (TODAY - first > CARRY_MAX_AGE) { carryExpired++; return null; }   // nepotvrzený produkt nezůstává navždy
+  carryDay[url] = first;
   const img = it[2] ? (/^https?:/.test(it[2]) ? it[2] : (prev.imgBase || '') + it[2]) : '';
   return {
     name: it[0], url, img, price: it[3] == null ? NaN : it[3], manu: prev.manus[it[4]] || '', cat: prev.cats[it[6]] || '',
@@ -73,14 +80,26 @@ function fromPrev(url) {
 }
 
 // ===== záloha: zveřejnit minulý index beze změny =====
-function publishPrevious(reason) {
+async function publishPrevious(reason) {
   if (!prev) throw new Error(`${reason}. Minulý index není k dispozici – nic nezveřejňuji, na webu zůstává stávající stav.`);
-  warn(`Index NEaktualizován: ${reason}. Zveřejňuji beze změny minulý index (${prev.items.length} produktů, build ${prev.built}).`);
+  warn(`Index NEaktualizován: ${reason}. Zveřejňuji minulý index (${prev.items.length} produktů, build ${prev.built}).`);
+  // Záloha nesmí držet odstraněné produkty: je-li dostupná mapa webu (jiná adresa než feed), vyřadí se z ní produkty,
+  // které už na webu nejsou. Nedostupná/nepřesvědčivá mapa → beze změny. Stáří zálohy hlídá check-status (chyba po 3 dnech).
+  let removed = 0;
+  if (SITEMAP) {
+    try {
+      const live = new Set((await sitemapUrls()).map(u => u.split('?')[0].split('#')[0]));
+      const keep = prev.items.filter(it => live.has((prev.base || '') + it[1]));
+      const drop = prev.items.length - keep.length;
+      if (live.size >= 1000 && keep.length >= prev.items.length * (1 - MAX_DROP)) { removed = drop; prev.items = keep; }
+      else console.warn(`Záloha: mapa webu nevypadá úplně (${live.size} adres, vyřadilo by se ${drop}) – beze změny`);
+    } catch (e) { console.warn(`Záloha: mapa webu nedostupná (${e.message}) – produkty se nefiltrují`); }
+  }
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(prev));
   const rel = writeRelease(OUT);
-  writeStatus({ stav: 'zaloha', duvod: reason, produktu: prev.items.length, indexBuilt: prev.built });
-  console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo; index = minulý (${prev.built})`);
+  writeStatus({ stav: 'zaloha', duvod: reason, produktu: prev.items.length, vyrazeno: removed, indexBuilt: prev.built });
+  console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo; index = minulý (${prev.built}), vyřazeno z mapy webu: ${removed}`);
 }
 function writeStatus(s) {
   const st = { ...s, kontrola: new Date().toISOString(), stable: releaseConfig().stable };
@@ -147,7 +166,7 @@ async function pageProduct(url) {
     name: o.name.trim(),
     url,
     img: decode(img),
-    price: Number(o.priceWithVat),
+    price: Number(o.priceWithVat) > 0 ? Number(o.priceWithVat) : NaN,   // 0 / chybí = „Na dotaz“ (index má null, ne 0 Kč)
     manu: o.manufacturer || '',
     cat: o.defaultCategory || o.currentCategory || '',
     codes: new Set(codes),
@@ -183,9 +202,9 @@ async function build() {
   try {
     xml = await loadFeed();
   } catch (e) {
-    return publishPrevious(`feed nejde stáhnout (${e instanceof BlockedError ? 'Shoptet dočasně blokuje IP adresu běhu' : e.message})`);
+    return await publishPrevious(`feed nejde stáhnout (${e instanceof BlockedError ? 'Shoptet dočasně blokuje IP adresu běhu' : e.message})`);
   }
-  if (!feedComplete(xml)) return publishPrevious(`feed je neúplný (${xml.length} B, chybí <SHOP>…</SHOP>)`);
+  if (!feedComplete(xml)) return await publishPrevious(`feed je neúplný (${xml.length} B, chybí <SHOP>…</SHOP>)`);
   const { byUrl, count } = parseFeed(xml);
   xml = null;
   console.log(`Feed: ${count} položek, ${byUrl.size} produktů`);
@@ -296,7 +315,7 @@ async function build() {
     // U produktu s variantami se jednotka nezapisuje: varianty mohou mít různou (pytel × paleta).
     ...((p.variants > 1 ? '' : p.unit) || p.pack ? [p.variants > 1 ? '' : p.unit || '', p.pack || ''] : []),
   ]);
-  const data = { v: 1, built: new Date().toISOString(), base, imgBase, cats, manus, items, unitChecked, unitPages };
+  const data = { v: 1, built: new Date().toISOString(), base, imgBase, cats, manus, items, unitChecked, unitPages, carry: carryDay };
 
   // ===== 5) pojistka: nový index musí projít kontrolou ve stabilní i zkušební verzi =====
   const { stable } = releaseConfig();
@@ -307,7 +326,7 @@ async function build() {
   const bad = checkIndex(data, prev, { minItems: MIN_ITEMS, maxDrop: MAX_DROP, engines });
   if (bad.length) {
     if (!prev) throw new Error(`Index nezveřejňuji: ${bad.join('; ')}`);
-    return publishPrevious(`nový index neprošel kontrolou: ${bad.join('; ')}`);
+    return await publishPrevious(`nový index neprošel kontrolou: ${bad.join('; ')}`);
   }
 
   fs.mkdirSync(OUT, { recursive: true });
@@ -315,7 +334,7 @@ async function build() {
   const rel = writeRelease(OUT);   // search-v3.js = stabilní verze (package.json), search-v3-next.js = repo
   console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo`);
   const kb = Math.round(fs.statSync(path.join(OUT, 'index.json')).size / 1024);
-  writeStatus({ stav: 'ok', produktu: items.length, zFeedu: fromFeed, prevzato: carried, indexBuilt: data.built, kB: kb });
+  writeStatus({ stav: 'ok', produktu: items.length, zFeedu: fromFeed, prevzato: carried, prevzatoVyprselo: carryExpired, indexBuilt: data.built, kB: kb });
   console.log(`Index: ${items.length} produktů, ${kb} kB → ${OUT}/index.json`);
 }
 

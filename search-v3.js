@@ -91,7 +91,7 @@
       multak: ['multimetr'], multiak: ['multimetr'], multimeter: ['multimetr'], multimetr: ['multimeter'],
       klestak: ['klestovy multimetr', 'klestovy ampermetr', 'klestovy meric'], klestaky: ['klestovy multimetr', 'klestovy ampermetr', 'klestovy meric'],
       'clamp meter': ['klestovy multimetr', 'klestovy ampermetr'],
-      fazovka: ['zkousecka'], 'tester napeti': ['zkousecka napeti'], 'voltage tester': ['zkousecka napeti'],
+      fazovka: ['zkousecka'], vadaska: ['dvoupolova zkousecka', 'zkousecka napeti'], vadacka: ['dvoupolova zkousecka', 'zkousecka napeti'], 'tester napeti': ['zkousecka napeti'], 'voltage tester': ['zkousecka napeti'],
       merak: ['meric'], meraky: ['meric'], 'merak spotreby': ['meric spotreby', 'wattmetr'], wattmetr: ['meric spotreby'],
       'meric spotreby': ['wattmetr'],
       svinak: ['svinovaci metr'], svinovak: ['svinovaci metr'], svinovacak: ['svinovaci metr'],
@@ -805,6 +805,7 @@
     '#psearch3 .ps-meta{color:#6b7177;font-size:12px;margin-top:2px}' +
     '#psearch3 .ps-meta span+span:before{content:", "}' +
     '#psearch3 .ps-price{font-weight:700;white-space:nowrap;text-align:right}' +
+    '#psearch3 .ps-ask,#psearch-page .ps-ask{font-weight:500;color:#555}' +
     '#psearch3 .ps-stock,#psearch-page .ps-stock{display:block;color:#2e7d32;font-weight:500;font-size:12px}' +
     '#psearch3 .ps-unit,#psearch-page .ps-unit{display:block;color:#6b7177;font-weight:400;font-size:12px;white-space:nowrap}' +
     '#psearch3 .ps-all{display:block;width:100%;padding:11px 12px;border:0;border-top:1px solid #eceef0;background:#f7f8f9;' +
@@ -878,7 +879,7 @@
     }).join('');
   }
   function priceHtml(it) {
-    if (it.price == null) return '';
+    if (it.price == null || !(it.price > 0)) return '<span class="ps-ask">Na dotaz</span>'; // cena není veřejná / není u produktu
     var u = unitLabel(it.unit, it.pack); // „/ bal (1000 ks)“ jen když jednotku index zná
     return (it.from ? 'od ' : '') + fmt(it.price) + (u ? '<span class="ps-unit">' + esc(u) + '</span>' : '');
   }

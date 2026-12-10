@@ -329,6 +329,12 @@ add('slang a synonyma', [
   ['proudák', { top10: /chránič/i }],
   ['klešťák', { top: /Klešťový multimetr/ }],
   ['mulťák', { top3: /multimetr/i }],
+  ['vadaska', { top: /dvoupólová zkoušečka/i, min: 10 }],
+  ['vadačka', { top: /dvoupólová zkoušečka/i }],
+  ['vadaksa', { top: /dvoupólová zkoušečka/i }],
+  ['vadaška fluke', { top3: /fluke/i, all: /fluke/i }],
+  ['vadaska bezkontaktni', { all: /bezkontaktní/i, max: 5 }],
+  ['dvoupólová vadaska', { all: /dvoupólová/i }],
   ['krimpovačky', { top3: /kleště/i, none: /kontakt/i }],
   ['odizolovačky', { top: /odizolovací kleště/ }],
   ['akučka', { top3: /aku|Akumulátorová/i, none: /akumulátor GBA/ }],
@@ -394,7 +400,6 @@ add('negativní', [
   ['televize', { top3: /televizní/ }],
   ['kolo', { empty: true }],
   ['autobaterie', { empty: true }],
-  ['vadaska', { empty: true }],
 ]);
 
 export const DOTAZY = D;

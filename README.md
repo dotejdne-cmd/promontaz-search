@@ -97,3 +97,9 @@ Shoptet vkládá `search-v3.js` **pro všechny** (bez `data-mode`). Proto se ver
 - vydání: zkopírovat `search-v3.js` → `versions/search-v3-<nová>.js`, `psearch.stable` = nová, push do `main`
 - **kandidát 3.3.0** (12/2026): po sloučení do `main` je na `?psearch3=next`; stabilní zůstává 3.2.0. Přepnutí až po ověření: `cp search-v3.js versions/search-v3-3.3.0.js`, `psearch.stable` = `3.3.0`. Nový index je kompatibilní i se 3.2.0 a Jardou (pozice 0–9 beze změny, jen bohatší klíčová slova).
 - **rollback**: `psearch.stable` = předchozí verze, commit do `main`; nejrychleji Actions → „Vyhledávací index“ → Run workflow → zaškrtnout „rychle“ (index se převezme z webu, ~1 min). Prohlížeče a CDN drží soubor nejvýš 10 min (`max-age=600`).
+
+## Doplněno před nasazením 3.3.0 (12/2026)
+
+- **Slang:** „vadaska“ / „vadačka“ = dvoupólová zkoušečka napětí (dvoupólové jsou první, ostatní zkoušečky napětí následují; bezkontaktní se nemíchají do „vadaska bezkontaktni“). Překlepy (vadaksa, vadska) opraví engine.
+- **Záloha indexu:** při výpadku feedu se zveřejní minulý index, ale (a) produkty, které už nejsou v mapě webu, se z něj vyřadí (je-li mapa dostupná), (b) produkt převzatý z minulého indexu po `CARRY_MAX_AGE` (7) dnech vypadne (evidence v `index.json → carry`), (c) po 3 dnech bez nového indexu běh selže a přijde e-mail.
+- **„Na dotaz“:** cena 0 / chybějící cena se v indexu uloží jako `null` (ne 0 Kč) a našeptávač v 3.3.0 zobrazí „Na dotaz“.

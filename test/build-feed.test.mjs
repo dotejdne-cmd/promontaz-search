@@ -141,3 +141,33 @@ test('build-index: v pořádku → nový index, status „ok“, slova z paramet
   assert.equal(r.index.items.length, 20);
   assert.match(r.index.items[0][9], /zinek bily/);
 });
+
+test('build-index: cena 0 / chybí = null („Na dotaz“), ne 0 Kč', () => {
+  const r = runBuild(dir => {
+    const f = path.join(dir, 'f.xml');
+    fs.writeFileSync(f, '<SHOP>' + Array.from({ length: 20 }, (_, i) => ITEM(`VR_${i}`, `Vrut ${i}`, `https://www.promontaz.cz/vruty/v${i}/`).replace('189,00', i === 3 ? '0' : '189,00')).join('') + '</SHOP>');
+    return { FEED_URL: f, PREV_INDEX_URL: prevIndexFile(dir) };
+  });
+  assert.equal(r.index.items.find(it => it[0] === 'Vrut 3')[3], null);
+  assert.equal(r.index.items.find(it => it[0] === 'Vrut 4')[3], 189);
+});
+
+test('build-index: produkt převzatý z minulého indexu po CARRY_MAX_AGE dnech vypadne, nový se eviduje', () => {
+  const today = Math.floor(Date.now() / 864e5);
+  const r = runBuild(dir => {
+    const f = path.join(dir, 'f.xml');
+    fs.writeFileSync(f, '<SHOP>' + Array.from({ length: 20 }, (_, i) => ITEM(`N_${i}`, `Nový ${i}`, `https://www.promontaz.cz/vruty/n${i}/`)).join('') + '</SHOP>');
+    const pf = prevIndexFile(dir, 3);
+    const p = JSON.parse(fs.readFileSync(pf, 'utf8'));
+    // v0 převzat před 10 dny (vyprší), v1 před 2 dny (zůstane), v2 poprvé
+    p.carry = { 'https://www.promontaz.cz/vruty/v0/': today - 10, 'https://www.promontaz.cz/vruty/v1/': today - 2 };
+    fs.writeFileSync(pf, JSON.stringify(p));
+    return { FEED_URL: f, PREV_INDEX_URL: pf, CARRY_MISSING: '1', CARRY_MAX_AGE: '7', MAX_DROP: '1' };
+  });
+  const names = r.index.items.map(it => it[0]);
+  assert.ok(!names.includes('Vrut 0'), 'starší než týden vypadl');
+  assert.ok(names.includes('Vrut 1') && names.includes('Vrut 2'));
+  assert.equal(r.index.carry['https://www.promontaz.cz/vruty/v1/'], today - 2);
+  assert.equal(r.index.carry['https://www.promontaz.cz/vruty/v2/'], today);
+  assert.equal(r.status.prevzatoVyprselo, 1);
+});
