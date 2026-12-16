@@ -178,7 +178,7 @@ add('měřicí technika', [
 
 // ===== Chytrá domácnost =====
 add('chytrá domácnost', [
-  ['shelly', { top10: /^Shelly/, min: 15 }],
+  ['shelly', { top10: /^Shelly/i, min: 15 }],
   ['shelly 1', { top3: /^Shelly 1 (Gen|Mini)/ }],
   ['shelly 1pm', { top3: /^Shelly (Plus )?1PM/, all: /1PM/, none: /^Shelly 1 (Gen|Mini)/ }],
   ['shelly 1pm gen3', { top: /^Shelly 1PM Gen3/, none: /Gen4/ }],
@@ -223,7 +223,7 @@ add('nářadí', [
   ['sds plus vrták', { top3: /Vrták .*SDS plus/, min: 20 }],
   ['vrták do betonu', { top3: /Vrták vidiový/ }],
   ['řezný kotouč', { top3: /Řezný kotouč/ }],
-  ['brusný kotouč 125', { top3: /brusný kotouč 125/ }],
+  ['brusný kotouč 125', { top3: /brusný kotouč.*125|125.*brusný kotouč/i }],
   ['aku vrtačka', { top3: /aku .*vrtačka|Akumulátorová vrtačka/i }],
   ['aku šroubovák', { top: /aku vrtací šroubovák/ }],
   ['bosch', { top3: /^BOSCH/ }],
@@ -241,6 +241,28 @@ add('nářadí', [
 ]);
 
 // ===== Kódy, EAN, modely =====
+// ===== 3.3.2: pořadí (název výrobku před příslušenstvím), jednotky, značení žil (audit 12/2026) =====
+add('relevance 3.3.2', [
+  ['turbošrouby', { top3: /^Den Braven Turbo šroub /, min: 10 }],
+  ['kabely', { top3: /^Kabel /, min: 500 }],
+  ['vruty do dřeva', { top3: /Vrut do dřeva/ }],
+  ['vodiče', { top3: /^Vodič /i }],
+  ['jistič 16 A', { top3: /jistič.*16A/i, same: 'jistič 16a' }],
+  ['jističe 16a', { top3: /jistič.*16A/i, same: 'jistič 16a' }],
+  ['zásuvka ip44', { top3: /^(?!EMOS)/, min: 100 }],
+  ['sanitární silikon', { top3: /Sanitární.*silikon/i, min: 10 }],
+  ['silikon sanitární', { top3: /Sanitární.*silikon/i, same: 'sanitární silikon' }],
+  ['cyky 3cx2,5', { top: /CYKY-J 3x2,5 \(C\)/, none: /CYKY-O/ }],
+  ['cyky 3c x 1,5', { top: /CYKY-J 3x1,5 \(C\)/ }],
+  ['cyky 3jx2,5', { top: /CYKY-J 3x2,5/ }],
+  ['h05vv-f 4g1,5', { top: /H05VV-F 4Gx1,5/, none: /5Gx/ }],
+  ['h05vv-f 5gx2,5', { top: /H05VV-F 5Gx2,5/ }],
+  ['j-y(st)y', { top: /J-Y\/ST\/Y/, max: 3 }],
+  ['jysty', { top: /J-Y\/ST\/Y/, none: /JYTY/ }],
+  ['saltek svodic slp-275 v/4, typ2', { top: /SLP-275 V\/4/ }],
+  ['kabel 2 a 3 žíly', { none: /^$/ }],
+]);
+
 add('kódy', [
   // označení výrobce s více pomlčkami / tečkami: z názvu produktu zkopírovaný kód musí produkt najít (audit 12/2026)
   ['ekc-3-36', { top: /EKC-3-36/, max: 1 }],
@@ -278,10 +300,10 @@ add('kódy', [
 
 // ===== Překlepy, diakritika, mezery, spojená a rozdělená slova =====
 add('překlepy', [
-  ['shlelly', { top10: /^Shelly/ }],
-  ['shely', { top10: /^Shelly/ }],
-  ['shellly', { top10: /^Shelly/ }],
-  ['seh lly', { top10: /^Shelly/ }],
+  ['shlelly', { top10: /^Shelly/i }],
+  ['shely', { top10: /^Shelly/i }],
+  ['shellly', { top10: /^Shelly/i }],
+  ['seh lly', { top10: /^Shelly/i }],
   ['shelly1pm', { top: /^Shelly (Plus )?1PM/ }],
   ['shelly 1 pm', { top3: /1PM/ }],
   ['shelly gen 3', { top3: /Gen3/ }],

@@ -83,7 +83,7 @@ Regrese starý × nový v3: `npm run regress -- cesta/k/index.json main` (dotazy
 - **rychlost**: dotaz 7–8× rychlejší, sestavení indexu o 15–40 % rychlejší (podrobně `tools/porovnani.mjs`, `tools/perf-browser.mjs`).
 
 ### Testy a srovnání
-- `npm test` – všechny testy; `test/dotazy.mjs` = **regresní sada 330+ dotazů** (spojovací materiál, chemie, dřevo, elektro, měřicí technika, chytrá domácnost, nářadí, kódy a EAN, překlepy, slang, technické parametry, negativní dotazy) nad snímkem skutečného indexu 12/2026 (`test/data/index-2026-12-09.json.gz`, bez obrázků) + vzorkem připravovaného sortimentu (`test/data/novinky.json`: Shelly, Sonoff, měřicí technika, KNIPEX, Bosch… – smyšlené kódy `TST_*`, generuje `tools/mk-novinky.mjs`).
+- `npm test` – všechny testy; `test/dotazy.mjs` = **regresní sada 330+ dotazů** (spojovací materiál, chemie, dřevo, elektro, měřicí technika, chytrá domácnost, nářadí, kódy a EAN, překlepy, slang, technické parametry, negativní dotazy) nad snímkem skutečného indexu 12/2026 (`test/data/index-2026-12-16.json.gz`, bez obrázků) + vzorkem připravovaného sortimentu (`test/data/novinky.json`: Shelly, Sonoff, měřicí technika, KNIPEX, Bosch… – smyšlené kódy `TST_*`, generuje `tools/mk-novinky.mjs`).
 - `node tools/porovnani.mjs [--md]` – stabilní verze × kandidát: úspěšnost sady po skupinách, zhoršení/zlepšení, rychlost.
 - `node tools/perf-browser.mjs [--x 1,4,6] [--scale 2]` – Chromium se zpomaleným CPU (4× ≈ střední mobil, 6× ≈ slabý), `--scale 2` = 32 000 produktů.
 
@@ -110,3 +110,12 @@ Opravy ověřené nad živým indexem z 16. 12. 2026 (16 252 produktů) a regres
 - **přesnější typové označení**: `kabel 1-cxkh-r (j)` už nevrací i `1-CXKH-V` (dřív kvůli `-R` v `FE180/P60-R`), `OEZ svodič SJB-25E-3-MZS` už nevrací `SJBC…`.
 - **mobil**: panel našeptávače respektuje vizuální viewport (`visualViewport`) – po otevření klávesnice (iOS, Chrome Android 108+) nekončí pod klávesnicí a tlačítko „Zobrazit všechny výsledky“ je vidět.
 Stabilní zůstává 3.3.0. Vyzkoušení: `?psearch3=next`. Vydání: `cp search-v3.js versions/search-v3-3.3.1.js`, `psearch.stable` = `3.3.1`.
+
+## 3.3.2 (12/2026) – pořadí, jednotky, značení žil
+Ověřeno nad živým indexem z 16. 12. 2026 (po opravách sanitárních silikonů, FVE, chytré domácnosti, ELKOV) a regresní sadou (370 dotazů; snímek `test/data/index-2026-12-16.json.gz`).
+- **výrobek před příslušenstvím**: slovo dotazu v prvních dvou slovech názvu (po značce) dostane bonus; jedno slovo +2,5, více slov +0,5 (druhé slovo vždy poloviční). `turbošrouby` → Turbo šroub (ne krycí čepičky), `kabely` → Kabel…, `vruty do dřeva` → Vrut do dřeva (ne sada), `jističe 16a` = `jistič 16a`. Shoda tvaru = stejné slovo, nebo stejný kmen a délka nejvýš o 1 jiná (`pistole` ≠ `pistolová`, `šrouby` ≠ `šroubové`). Sady („SADA …“, „SET …“) mají při dotazu bez slova sada/set malou penalizaci (−1,5).
+- **dostupnost**: bonus za sklad 0,25 → 0,6 (jen při srovnatelné relevanci; přesná shoda EAN/kódu má +100 a vždy vede). `zásuvka ip44` už nezačíná nedostupnou chytrou zásuvkou.
+- **jednotka oddělená mezerou**: `jistič 16 A` = `jistič 16a`, `230 V` – jen když takový tvar v katalogu je (`kabel 2 a 3 žíly` beze změny).
+- **značení žil** (jen když původní dotaz nic nenajde): `4G1,5` ↔ `4Gx1,5`; `3Cx2,5`/`3Jx2,5`/`3Dx2,5` → `3x2,5` + písmeno (CYKY-J 3x2,5 (C)); `J-Y(ST)Y` → `J-Y/ST/Y`; slang `jysty` (nebylo opravováno na JYTY).
+- opravená chyba 3.3.1: `slp-275 v/4` (jednotka „v“ před lomítkem) nic nenašlo.
+- Rollback: `psearch.stable` = `3.3.1` (nebo `3.3.0`) a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
