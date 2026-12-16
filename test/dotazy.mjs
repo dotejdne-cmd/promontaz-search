@@ -242,6 +242,20 @@ add('nářadí', [
 
 // ===== Kódy, EAN, modely =====
 add('kódy', [
+  // označení výrobce s více pomlčkami / tečkami: z názvu produktu zkopírovaný kód musí produkt najít (audit 12/2026)
+  ['ekc-3-36', { top: /EKC-3-36/, max: 1 }],
+  ['ekc 3 36', { top: /EKC-3-36/, max: 1 }],
+  ['oez kryt koncovy ekc-3-36', { top: /EKC-3-36/, max: 1 }],
+  ['da-275-df10', { top: /DA-275-DF10/, max: 1 }],
+  ['saltek svodic da-275-df10, typ3,', { top: /DA-275-DF10/, max: 1 }],
+  ['99.02.0.230.98', { top: /99\.02\.0\.230\.98/, max: 1 }],
+  ['finder 99.02.0.230.98', { top: /99\.02\.0\.230\.98/, max: 1 }],
+  ['g-3l-1000/16', { top: /G-3L-1000\/16/, max: 1 }],
+  ['propojovaci lista eleman g-3l-1000/16', { top: /G-3L-1000\/16/, max: 1 }],
+  ['pe 7-f2', { top: /PE 7-F2/, none: /PE 12|PE 15/ }],
+  ['kabel 1-cxkh-r (j)', { top: /1-CXKH-R/, none: /1-CXKH-V/ }],
+  ['j-y/st/y 1x2x0,8', { top: /J-Y\/ST\/Y 1X2X0,8/ }],
+  ['h07v-k/u', { top: /H07V-K\/U/ }],
   ['EL_KAB_17022', { top: /CYKY-J 3x2,5/, max: 1 }],
   ['8595067500652', { top: /CYKY-J 3x2,5/, max: 1 }],
   ['8590125416401', { top: /LTN-16B-1 /, max: 1 }],
