@@ -13,7 +13,7 @@
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.3.1';
+  var VERSION = '3.3.2';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -42,7 +42,7 @@
     synonyms: {
       dibl: ['hmozdinka'], dible: ['hmozdinka'], hmozdina: ['hmozdinka'],
       sdk: ['sadrokarton'], sadrokarton: ['sdk'], sadrak: ['sadrokarton'],
-      vago: ['wago'], vagovka: ['wago'], 'jistic chranic': ['chranic kombi', 'jisticochranic'],
+      jysty: ['jy st'], vago: ['wago'], vagovka: ['wago'], 'jistic chranic': ['chranic kombi', 'jisticochranic'],
       'zapustna hlava': ['zapust hl', 'zapust hlava', 'zap hlava'], 'pulkulata hlava': ['pulk hl', 'pulk hlava'],
       'talirova hlava': ['talir hl', 'talir hlava'],
       zavitovka: ['zavitova tyc'], zavitovky: ['zavitova tyc'],
@@ -586,6 +586,11 @@
       opt = opt || {};
       var qn = norm(query).trim();
       if (!qn) return result([], limit, []);
+      // jednotka oddělená mezerou: „jistič 16 A“ → 16a, „zásuvka 230 V“ → 230v (jen když takový tvar v katalogu je;
+      // „kabel 2 a 3 žíly“ se nemění)
+      qn = qn.replace(/(^|[^a-z0-9.,])(\d+(?:\.\d+)?)\s+(a|v|w|kw|ka|kv|va)(?=\s|$)(?!\s*\d)/g, function (all, pre, num, u) {
+        return exactKnown(num + u) ? pre + num + u : all;
+      });
       // typ za pomlčkou: cyky-j → cyky + cykyj (jen když spojený tvar v katalogu je); wi-fi, z-wave → wifi, zwave
       var typed = {};
       var qh = qn.replace(HYPHEN_TYPE, function (all, a, b) {
@@ -713,6 +718,19 @@
       exact.forEach(function (id) { if (pool.indexOf(id) < 0) pool.push(id); if (!acc.has(id)) acc.set(id, { s: 0, n: need, strong: 0 }); });
       var joined = (qn.match(/[a-z0-9]+(?:-[a-z0-9]+)+/g) || []).map(function (c) { return c.replace(/-/g, ''); });
       var numTok = words.filter(function (w) { return isNum(w); });
+      // Podstatné jméno výrobku bývá na začátku názvu („Jistič ABB…“, „Kabel CYKY-J…“, „Vrut konstrukční…“); příslušenství
+      // a sady ho mají až dál („Kryt jističe“, „Štítek na kabely“, „Čepičky na Turbo šrouby“, „SADA … vruty“).
+      // Slovo dotazu v prvních dvou slovech názvu (po výrobci) proto dostane bonus.
+      // Shoda = stejné slovo, nebo stejný kmen a délka nejvýš o 1 jiná (vruty ~ vrut, jističe ~ jistič), ne přídavné jméno
+      // (pistole ≁ pistolová, šrouby ≁ šroubové).
+      var qset = {}, qstem = {}, qwords = 0;
+      words.forEach(function (w) {
+        if (!/^[a-z]{3,}$/.test(w) || STOP[w]) return;
+        qset[w] = 1; qwords++;
+        (qstem[stem(w)] || (qstem[stem(w)] = [])).push(w.length);
+      });
+      terms.forEach(function (t) { if (/^[a-z]{3,}$/.test(t) && !qstem[stem(t)]) qset[t] = 1; }); // synonyma ano, tvary téhož slova ne
+      qset.__stem = qstem;
       var scored = pool.map(function (id) {
         var A = acc.get(id), it = items[id], s = A.s * (A.n / need), nm = names[id];
         var ph = phraseAt(nm, qn);                                         // celý dotaz jako slova v názvu („shelly 1“ ≠ „shelly 1pm“)
@@ -722,13 +740,36 @@
         if (exact.indexOf(id) >= 0) s += 100;
         joined.forEach(function (j) { var p = post.get(j); if (p && p.ids.indexOf(id) >= 0) s += 1; }); // GEOS-L, CYKY-J, 221-413
         numTok.forEach(function (w) { var p = post.get(w); if (p && weightOf(p, id) >= 3) s += 0.5; }); // přesný model / rozměr v názvu
-        if (it[7]) s += 0.25;                                                // skladem – jen při podobné relevanci
+        if (qwords) s += (qwords === 1 ? HEAD_BONUS : HEAD_BONUS_MULTI) * headHit(id, qset);
+        if (!qset.sada && !qset.sady && !qset.set && /^(sada|sady|set)$/.test(headWords(id)[0] || '')) s -= SET_PENALTY; // sada vrutů není vrut
+        if (it[7]) s += STOCK_BONUS;                                         // skladem – jen při podobné relevanci
         s += 0.3 / (1 + nm.length / 40);
         return { id: id, s: s };
       }).sort(function (x, y) { return y.s - x.s || x.id - y.id; });
       var seenT = {};
       terms = words.concat(words.map(stem), terms).filter(function (t) { if (seenT[t]) return false; seenT[t] = 1; return true; });
       return result(scored, limit, terms, { corrected: corrected });
+    }
+    var HEAD_BONUS = 2.5, HEAD_BONUS_MULTI = 0.5, STOCK_BONUS = 0.6, SET_PENALTY = 1.5, headCache = new Map();
+    function headWords(id) {
+      var h = headCache.get(id);
+      if (h) return h;
+      var nm = names[id], mn = items[id][4] != null && data.manus ? norm(data.manus[items[id][4]] || '').trim() : '';
+      while (mn && nm.lastIndexOf(mn, 0) === 0 && !/[a-z0-9]/.test(nm[mn.length] || ' ')) nm = nm.slice(mn.length).replace(/^[^a-z0-9]+/, '');
+      var mt = {};
+      (mn.match(/[a-z0-9]+/g) || []).forEach(function (w) { mt[w] = 1; });             // značka v názvu (Jistič OEZ …) není název výrobku
+      h = (nm.match(/[a-z][a-z0-9]*/g) || []).filter(function (w) { return w.length >= 3 && !mt[w]; }).slice(0, 2);
+      headCache.set(id, h);
+      return h;
+    }
+    function headHit(id, qset) {                 // 1 = první slovo názvu, 0,5 = druhé („Montážní pěna“, ale i „Kryt jističe“)
+      var h = headWords(id);
+      for (var k = 0; k < h.length; k++) {
+        var hit = !!qset[h[k]], ls = qset.__stem[stem(h[k])];
+        for (var j = 0; !hit && ls && j < ls.length; j++) hit = Math.abs(ls[j] - h[k].length) <= 1;
+        if (hit) return k ? 0.5 : 1;
+      }
+      return 0;
     }
     function phraseAt(nm, q) {
       for (var at = nm.indexOf(q); at >= 0; at = nm.indexOf(q, at + 1)) {
@@ -745,6 +786,16 @@
       a = q.replace(/([a-zA-Z]{2,})(\d)/g, '$1 $2').replace(/(\d)([a-zA-Z]{3,})/g, '$1 $2');
       if (a !== q) out.push(a);
       a = q.replace(/[_]+/g, ' ');
+      if (a !== q) out.push(a);
+      // značení žil: 4G1,5 ↔ 4Gx1,5 (G = se zeleno-žlutým vodičem); 3Cx2,5 / 3Jx2,5 → 3x2,5 + písmeno (CYKY-J 3x2,5 (C))
+      a = q.replace(/(^|[^A-Za-z0-9.,])(\d{1,2}) ?([Gg]) ?(?=\d)/g, '$1$2$3x');
+      if (a !== q) out.push(a);
+      a = q.replace(/(^|[^A-Za-z0-9.,])(\d{1,2}) ?([Gg]) ?[xX×*] ?(?=\d)/g, '$1$2$3');
+      if (a !== q) out.push(a);
+      a = q.replace(/(^|[^A-Za-z0-9.,])(\d{1,2}) ?([CcDdJjOo]) ?[xX×*] ?(\d[\d.,+]*)/g, function (all, pre, n, l, d) { return pre + n + 'x' + d + ' ' + l; });
+      if (a !== q) out.push(a);
+      // J-Y(St)Y → J-Y/St/Y (jen závorka uvnitř označení, ne „kabel … (J)“)
+      a = q.replace(/([A-Za-z0-9])\s?\(([A-Za-z]{1,3})\)\s?([A-Za-z0-9])/g, '$1/$2/$3');
       if (a !== q) out.push(a);
       a = q.replace(/[A-Za-z\u00C0-\u017F]+/g, function (w) { var k = norm(w); return TYPO[k] || w; });
       if (a !== q) out.push(a);
