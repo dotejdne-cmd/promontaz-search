@@ -103,3 +103,10 @@ Shoptet vkládá `search-v3.js` **pro všechny** (bez `data-mode`). Proto se ver
 - **Slang:** „vadaska“ / „vadačka“ = dvoupólová zkoušečka napětí (dvoupólové jsou první, ostatní zkoušečky napětí následují; bezkontaktní se nemíchají do „vadaska bezkontaktni“). Překlepy (vadaksa, vadska) opraví engine.
 - **Záloha indexu:** při výpadku feedu se zveřejní minulý index, ale (a) produkty, které už nejsou v mapě webu, se z něj vyřadí (je-li mapa dostupná), (b) produkt převzatý z minulého indexu po `CARRY_MAX_AGE` (7) dnech vypadne (evidence v `index.json → carry`), (c) po 3 dnech bez nového indexu běh selže a přijde e-mail.
 - **„Na dotaz“:** cena 0 / chybějící cena se v indexu uloží jako `null` (ne 0 Kč) a našeptávač v 3.3.0 zobrazí „Na dotaz“.
+
+## 3.3.1 (kandidát, 12/2026) – audit vyhledávání
+Opravy ověřené nad živým indexem z 16. 12. 2026 (16 252 produktů) a regresní sadou (352 dotazů, z toho 13 nových):
+- **označení výrobce s více pomlčkami nebo tečkami** (`EKC-3-36`, `DA-275-DF10`, `G-3L-1000/16`, `99.02.0.230.98`, `PE 7-F2`) se z názvu zkopírované nenašlo (0 výsledků). Příčiny: (1) dotaz se normalizoval dvakrát, takže `99.02.0.230.98` → `99.02.23.98`, zatímco název jen jednou; (2) spojení sousedních slov dotazu (`ekc`+`3` → `ekc3`) nemělo v indexu protějšek – index nyní u řetězců s pomlčkou ukládá i jejich části; (3) „typ za pomlčkou“ trhal `J-Y/ST/Y` a `H07V-K/U`.
+- **přesnější typové označení**: `kabel 1-cxkh-r (j)` už nevrací i `1-CXKH-V` (dřív kvůli `-R` v `FE180/P60-R`), `OEZ svodič SJB-25E-3-MZS` už nevrací `SJBC…`.
+- **mobil**: panel našeptávače respektuje vizuální viewport (`visualViewport`) – po otevření klávesnice (iOS, Chrome Android 108+) nekončí pod klávesnicí a tlačítko „Zobrazit všechny výsledky“ je vidět.
+Stabilní zůstává 3.3.0. Vyzkoušení: `?psearch3=next`. Vydání: `cp search-v3.js versions/search-v3-3.3.1.js`, `psearch.stable` = `3.3.1`.

@@ -13,7 +13,7 @@
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.3.0';
+  var VERSION = '3.3.1';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -199,6 +199,13 @@
     // kódy se spojovníkem (221-413, CYKY-J): i spojený tvar, aby šel najít „221413“ / „cykyj“
     if (expand && n.indexOf('-') >= 0) (n.match(HYPH_CODE) || []).forEach(function (c) {
       if (isNum(c) || c.length <= 8) out.push(c.replace(/-/g, ''));
+      // i části řetězce (EKC-3-36 → ekc3, 336; DA-275-DF10 → da275, 275df10): dotaz „ekc 3 36“ se při hledání spojí po dvojicích
+      var ps = c.split('-');
+      for (var len = 2; len < ps.length; len++)
+        for (var st = 0; st + len <= ps.length; st++) {
+          var sub = ps.slice(st, st + len).join('');
+          if (isNum(sub) || sub.length <= 8) out.push(sub);
+        }
     });
     return out;
   }
@@ -240,7 +247,7 @@
 
   // typ za pomlčkou: „cyky-j“ → cyky + cykyj, „h07v-k“ → h07v + h07vk (jen když spojený tvar v katalogu existuje).
   // Dotaz bez typu („cyky 3x2,5“) najde všechny typy, dotaz s typem jen ten.
-  var HYPHEN_TYPE = /([a-z0-9]*[a-z])-([a-z])(?![a-z0-9])/g;
+  var HYPHEN_TYPE = /([a-z0-9]*[a-z])-([a-z])(?![a-z0-9\/])/g; // ne před „/“ (J-Y/ST/Y, H07V-K/U) – to je část delšího označení
 
   // Kmen slova: odříznout běžnou českou koncovku. Od 3.3 i u krátkých slov (bílá/bílý/bílé → bil,
   // bity → bit), kmen musí mít aspoň 3 písmena.
@@ -501,7 +508,7 @@
     function exactCodes(qn) {
       var found = [], seen = {};
       function take(s) {
-        var k = compact(s);
+        var k = s.replace(NON_ALNUM, '');                                 // qn je už normalizované (norm podruhé by měnilo čísla s více tečkami)
         if (k.length < 4 || !isNum(k) || seen[k]) return;
         seen[k] = 1;
         (codes.get(k) || []).forEach(function (id) { if (found.indexOf(id) < 0) found.push(id); });
@@ -586,7 +593,8 @@
         typed[a + b] = 1;
         return a + ' ' + a + b;
       }).replace(/\b([a-z]{1,3})-([a-z]{2,6})\b/g, function (all, a, b) { return exactKnown(a + b) && !exactKnown(a) ? a + b : all; });
-      var qts = tokens(qh, false).filter(function (t, k, a) { return a.indexOf(t) === k; });
+      // qh je už normalizované jednou (stejně jako názvy při indexaci); druhé norm() by z „99.02.0.230.98“ udělalo „99.02.23.98“
+      var qts = tokensN(qh, false).filter(function (t, k, a) { return a.indexOf(t) === k; });
       var req = qts.filter(function (t) { return !STOP[t]; });
       if (!req.length) req = qts;
       var exact = exactCodes(qn);
@@ -615,7 +623,7 @@
           if (!ok && alpha && (!known(a) || !known(b)) && Math.min(a.length, b.length) <= 3 && correct(jn).length) ok = true;
           if (ok) {
             // obě slova jsou v katalogu i samostatně („sds plus“ × „sdsplus“): spojený tvar jen jako další možnost
-            if (alpha && exactKnown(a) && exactKnown(b)) pairAlt[jn] = a + ' ' + b;
+            if (exactKnown(a) && exactKnown(b)) pairAlt[jn] = a + " " + b;
             words.push(jn); origOf[jn] = (origOf[a] || a) + ' ' + (origOf[b] || b); k++; continue;
           }
         }
@@ -890,10 +898,13 @@
     var w = Math.min(Math.max(r.width, 380), vw - 16);
     var left = Math.min(Math.max(8, r.left), vw - w - 8);
     var top = r.bottom + 6;
+    // mobil: klávesnice zmenšuje jen vizuální viewport (iOS, Chrome Android 108+), window.innerHeight zůstává plná →
+    // panel by končil pod klávesnicí a tlačítko „Zobrazit všechny výsledky“ by nebylo vidět
+    var vv = window.visualViewport, bottom = vv && vv.height ? vv.offsetTop + vv.height : window.innerHeight;
     panel.style.width = w + 'px';
     panel.style.left = left + 'px';
     panel.style.top = top + 'px';
-    panel.style.maxHeight = Math.max(200, window.innerHeight - top - 12) + 'px';
+    panel.style.maxHeight = Math.max(200, bottom - top - 12) + 'px';
   }
   function open() { if (!panel.parentNode) document.body.appendChild(panel); panel.style.display = 'block'; place(); }
   function close() { panel.style.display = 'none'; cursor = -1; expanded = false; }
@@ -1128,6 +1139,7 @@
   });
   window.addEventListener('resize', place);
   window.addEventListener('scroll', place, { passive: true });
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', place); window.visualViewport.addEventListener('scroll', place); }
 
   function scan() { document.querySelectorAll(CONFIG.inputSelector).forEach(attach); }
   function start() {
