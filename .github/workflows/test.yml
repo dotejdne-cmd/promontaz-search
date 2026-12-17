@@ -23,3 +23,16 @@ jobs:
         run: node tools/porovnani.mjs
       - run: node -e "require('./search.js'); require('./search-v2.js'); require('./search-v3.js')"
       - run: node release.mjs /tmp/vydani && node -e "require('/tmp/vydani/search-v3.js'); require('/tmp/vydani/search-v3-next.js')"
+
+  # Prohlížečové testy (desktop + mobilní emulace) v Chromiu, Firefoxu a WebKitu – lokální server, žádný živý web.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save --no-package-lock playwright
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: node tools/e2e.mjs --browsers chromium,firefox,webkit

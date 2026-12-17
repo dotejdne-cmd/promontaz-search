@@ -31,6 +31,13 @@
     // Stránka /vyhledavani/: 'prepend' = naše výsledky nad výpisem Shoptetu, 'replace' = výpis Shoptetu skrýt, 'off' = nic
     resultsPage: 'prepend',
     pageLimit: 24,
+    maxQuery: 100,                         // delší text v poli se hledá jen do této délky
+    // Historie hledání a naposledy prohlížené produkty z našeptávače – jen v tomto prohlížeči (localStorage),
+    // nikam se neodesílá, bez cen a skladovosti. Ukládá se jen se souhlasem s cookies „personalizace“ (Shoptet);
+    // bez souhlasu nebo po jeho odvolání se nic neukládá a uložené se smaže. false = vypnuto.
+    history: true,
+    historyMax: 6,                         // počet dotazů a produktů
+    historyDays: 60,                       // starší záznamy se zahodí
     // malý náhled 100×100 místo originálu (Shoptet CDN); když neexistuje, použije se původní obrázek
     thumb: function (url) { return url.replace(/\/user\/shop\/(orig|big|detail)\//, '/user/shop/related/'); },
     // Synonyma (od 3.3 i víceslovná). Klíč → alternativy, směrové: slang/zkratka → odborný název.
@@ -412,7 +419,8 @@
       for (var k = sg.length - 2; k > 0; k--) if (roots[sg[k]]) { r = k; break; }
       catGroup[i] = sg[r + 1] || sg[r] || '';
     });
-    var manuTok = (data.manus || []).map(function (m) { return toks(m || ''); }), manuWord = {};
+    var manuTok = (data.manus || []).map(function (m) { return toks(m || ''); }), manuWord = {}, manuName = {};
+    (data.manus || []).forEach(function (m) { if (m) manuName[norm(m).trim()] = 1; });
     manuTok.forEach(function (l) { l.forEach(function (t) { if (/^[a-z]{3,}$/.test(t)) manuWord[t] = 1; }); });
     var capsCnt = new Map();
     var i, j, t, list;
@@ -591,7 +599,17 @@
     function merge(into, sc) { sc.forEach(function (v, id) { if ((into.get(id) || 0) < v) into.set(id, v); }); return into; }
     function synOf(w) { return SYN.one[w] || SYN.one[stem(w)] || null; }
 
+    var FILTER = null; // filtr stránky výsledků ({stock, manu}); nastaví ho searchFB jen na dobu jednoho dotazu
     function result(scored, limit, terms, extra) {
+      var facets = null, cats = extra && extra.cats;
+      if (FILTER && scored.length) {
+        facets = facetsOf(scored);
+        if (!cats) cats = catSummary(scored);
+        if (FILTER.stock || FILTER.manu) scored = scored.filter(function (x) {
+          var it = items[x.id];
+          return (!FILTER.stock || it[7]) && (!FILTER.manu || data.manus[it[4]] === FILTER.manu);
+        });
+      }
       var r = {
         total: scored.length,
         terms: terms,
@@ -614,7 +632,56 @@
         })
       };
       for (var k in extra) r[k] = extra[k];
+      r.cats = cats || catSummary(scored);
+      if (facets) r.facets = facets;
       return r;
+    }
+    // počty pro filtry stránky výsledků: skladem a výrobci (ze všech nalezených, ne jen zobrazených)
+    function facetsOf(scored) {
+      var st = 0, mc = new Map(), ms = [];
+      scored.forEach(function (x) {
+        var it = items[x.id];
+        if (it[7]) st++;
+        var m = data.manus[it[4]];
+        if (m) mc.set(m, (mc.get(m) || 0) + 1);
+      });
+      mc.forEach(function (n, m) { ms.push([m, n]); });
+      ms.sort(function (a, b) { return b[1] - a[1] || (a[0] < b[0] ? -1 : 1); });
+      return { total: scored.length, stock: st, manus: ms.slice(0, 30) };
+    }
+    // Kategorie, do kterých patří většina nejlepších výsledků („jističe“ → Jističe), jen s adresou ověřenou
+    // při sestavení indexu (menu e-shopu, catUrl/grpUrl). Doplněk k produktům, ne náhrada: nejvýš 3 odkazy.
+    function catSummary(scored) {
+      if (!data.catUrl || !scored.length) return [];
+      // váha podle pořadí: první výsledky rozhodují víc než konec seznamu („lepidlo“ ≠ bužírky s lepidlem)
+      var top = Math.min(scored.length, 200), leaf = new Map(), cnt = new Map(), par = new Map(), list = [], out = [], seen = {}, W = 0;
+      for (var k = 0; k < top; k++) {
+        var c = items[scored[k].id][6], w = 1 / (1 + k / 50);
+        W += w; leaf.set(c, (leaf.get(c) || 0) + w); cnt.set(c, (cnt.get(c) || 0) + 1);
+      }
+      leaf.forEach(function (n, c) {
+        list.push({ c: c, n: n });
+        var sg = segs[c] || [];
+        for (var d = 2; d <= 3 && sg.length - d > 0; d++) {     // rodič a prarodič, ne kořen (Elektromateriál)
+          var p = sg[sg.length - d];
+          if (roots[p] || manuName[norm(p).trim()]) continue;    // značka (ABB, WAGO) není druh zboží
+          var e = par.get(p) || { n: 0, k: 0, d: d }; e.n += n; e.k++; par.set(p, e);
+        }
+      });
+      list.sort(function (a, b) { return b.n - a.n || a.c - b.c; });
+      // nadřazená kategorie (Šrouby, Vruty), když se většina výsledků dělí do více jejích podkategorií; nejužší taková
+      var best = null;
+      par.forEach(function (e, p) {
+        if (e.k >= 2 && e.n >= W * 0.5 && data.grpUrl && data.grpUrl[p] && (!best || e.d < best.d || (e.d === best.d && e.n > best.n))) best = { name: p, d: e.d, n: e.n };
+      });
+      if (best) out.push({ name: best.name, url: data.base + data.grpUrl[best.name] });
+      // podkategorie s výrazným podílem (počítají se i kategorie bez ověřené adresy – ty se jen nezobrazí)
+      list.forEach(function (x) {
+        if (x.n < W * 0.2 || cnt.get(x.c) < 2 || !data.catUrl[x.c]) return;
+        var sg = segs[x.c] || [];
+        out.push({ name: sg[sg.length - 1] || '', url: data.base + data.catUrl[x.c] });
+      });
+      return out.filter(function (x) { if (!x.name || seen[x.url]) return false; seen[x.url] = 1; return true; }).slice(0, 3);
     }
 
     function search(query, limit, noRest, opt) {
@@ -724,9 +791,9 @@
       // výsledek je prázdný. Širší hledání (jen slova, která něco najdou) se nabídne jako volba zákazníka.
       function none(missing, keepIdx) {
         var kwIdx = keepIdx.filter(function (x) { return !isNum(units[x].label.join(' ')); });
-        var rest = label([].concat.apply([], keepIdx.map(function (x) { return units[x].label; }))).join(' '), restTotal = 0;
-        if (rest && kwIdx.length && !noRest) restTotal = search(rest, 1, true).total;
-        return result([], limit, [], { missing: label(missing), rest: restTotal ? rest : '', restTotal: restTotal });
+        var rest = label([].concat.apply([], keepIdx.map(function (x) { return units[x].label; }))).join(' '), restTotal = 0, restCats = [];
+        if (rest && kwIdx.length && !noRest) { var rr = search(rest, 1, true); restTotal = rr.total; restCats = rr.cats || []; }
+        return result([], limit, [], { missing: label(missing), rest: restTotal ? rest : '', restTotal: restTotal, restCats: restTotal ? restCats : [] });
       }
       var missing = [], keep = [];
       units.forEach(function (u, x) { if (u.sc.size) keep.push(x); else missing.push.apply(missing, u.label); });
@@ -905,8 +972,12 @@
       return out;
     }
     var PURPOSE = (cfg.purpose || []).map(function (p) { try { return { re: new RegExp(p.re), q: p.q, note: p.note }; } catch (e) { return null; } }).filter(Boolean);
-    function searchFB(query, limit, noRest) {
-      query = String(query || '');
+    var MAX_QUERY = 200; // delší vstup (vložený text) se zkrátí – hledání zůstane rychlé
+    function searchFB(query, limit, noRest, filter) {
+      FILTER = filter && typeof filter === 'object' ? filter : null;
+      try { return searchFB0(String(query == null ? '' : query).slice(0, MAX_QUERY), limit, noRest); } finally { FILTER = null; }
+    }
+    function searchFB0(query, limit, noRest) {
       var qn = norm(query).replace(/[^a-z0-9.\/ ]+/g, ' ').replace(/\s+/g, ' ').trim();
       for (var p = 0; p < PURPOSE.length; p++) {
         if (!PURPOSE[p].re.test(qn)) continue;
@@ -982,6 +1053,23 @@
     '#psearch3 .ps-all.on,#psearch3 .ps-all:hover{background:' + A + ';color:#fff}' +
     '#psearch3 .ps-msg{padding:14px 12px;color:#6b7177}' +
     '#psearch3 .ps-note,#psearch-page .ps-note{padding:8px 12px;background:#fff6ec;color:#5b4a33;font-size:13px;border-bottom:1px solid #f3dcc0}' +
+    '#psearch3 .ps-cats,#psearch-page .ps-cats{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 12px;border-top:1px solid #eceef0}' +
+    '#psearch-page .ps-cats{padding:0 0 12px;border:0}' +
+    '#psearch3 .ps-cl,#psearch-page .ps-cl{color:#6b7177;font-size:12px;margin-right:2px}' +
+    '#psearch3 .ps-cat,#psearch-page .ps-cat{display:inline-block;padding:5px 10px;border:1px solid #d9dce0;border-radius:14px;font-size:13px;line-height:1.3;color:#23272b;background:#fff;text-decoration:none}' +
+    '#psearch3 .ps-cat.on,#psearch3 .ps-cat:hover,#psearch-page .ps-cat:hover{border-color:' + A + ';background:#fff6ec}' +
+    '#psearch3 .ps-h{padding:10px 12px 4px;color:#6b7177;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}' +
+    '#psearch3 .ps-hrow{display:flex;align-items:stretch}' +
+    '#psearch3 .ps-hrow .ps-all{border-top:0;background:#fff;font-weight:400;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:9px 12px}' +
+    '#psearch3 .ps-hrow .ps-all.on,#psearch3 .ps-hrow .ps-all:hover{background:#fff6ec;color:#23272b}' +
+    '#psearch3 .ps-x{flex:0 0 40px;border:0;background:none;color:#6b7177;font-size:18px;line-height:1;cursor:pointer}' +
+    '#psearch3 .ps-x:hover{color:#23272b;background:#f4f5f6}' +
+    '#psearch3 .ps-clear{display:block;width:100%;padding:9px 12px;border:0;border-top:1px solid #eceef0;background:#f7f8f9;font:inherit;font-size:13px;color:#6b7177;text-align:left;cursor:pointer}' +
+    '#psearch3 .ps-clear.on,#psearch3 .ps-clear:hover{color:#23272b;background:#eceef0}' +
+    '.ps-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}' +
+    '#psearch-page .ps-filt{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 12px;font-size:14px}' +
+    '#psearch-page .ps-filt label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}' +
+    '#psearch-page .ps-filt select{font:inherit;padding:4px 6px;max-width:260px}' +
     '#psearch-page{margin:0 0 28px}' +
     '#psearch-page h4{margin:0 0 12px}' +
     '#psearch-page .ps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}' +
@@ -995,6 +1083,7 @@
     '#psearch-page a.ps-card,#psearch-page a.ps-card *{text-decoration:none!important}' +
     '#psearch-page .ps-card .ps-name,#psearch-page .ps-card .ps-price{display:block}' +
     '@media (max-width:600px){#psearch3 .ps-item{grid-template-columns:40px 1fr auto;gap:10px}#psearch3 .ps-img{width:40px;height:40px}' +
+    '#psearch3 .ps-cat{padding:7px 12px}#psearch3 .ps-x{flex-basis:48px}' +
     '#psearch-page .ps-grid{grid-template-columns:1fr}}';
   var st = document.createElement('style');
   st.textContent = css;
@@ -1004,6 +1093,10 @@
   panel.id = 'psearch3';
   panel.setAttribute('data-version', VERSION);
   panel.setAttribute('role', 'listbox');
+  panel.setAttribute('aria-label', 'Návrhy vyhledávání');
+  var live = document.createElement('div'); // hlášení pro čtečky obrazovky (počet výsledků)
+  live.className = 'ps-sr';
+  live.setAttribute('aria-live', 'polite');
 
   // ===== NAČTENÍ INDEXU =====
   // Od 3.4 se index stáhne, rozparsuje a zaindexuje ve Web Workeru: hlavní vlákno stránky zůstane volné
@@ -1025,7 +1118,7 @@
   function mainEngine() {
     return fetchIndex(INDEX_URL).then(function (d) {
       var e = createEngine(d, CONFIG);
-      return { ask: function (q, limit, noRest) { return Promise.resolve(e.search(q, limit, noRest)); }, size: e.size, mode: 'main' };
+      return { ask: function (q, limit, noRest, filter) { return Promise.resolve(e.search(q, limit, noRest, filter)); }, size: e.size, mode: 'main' };
     });
   }
   // kód workeru: stejný soubor jako tento skript + tato funkce (předá se jako text)
@@ -1043,7 +1136,7 @@
         }).catch(function (e) { self.postMessage({ t: 'fail', e: String(e && e.message || e) }); });
       } else if (m.t === 'q') {
         var res = null;
-        try { res = eng ? eng.search(m.q, m.limit, m.noRest) : null; } catch (e) { res = null; }
+        try { res = eng ? eng.search(m.q, m.limit, m.noRest, m.filter) : null; } catch (e) { res = null; }
         self.postMessage({ t: 'r', id: m.id, res: res });
       }
     };
@@ -1069,11 +1162,11 @@
           ready = true;
           URL.revokeObjectURL(blobUrl);
           resolve({
-            ask: function (q, limit, noRest) {
+            ask: function (q, limit, noRest, filter) {
               return new Promise(function (ok, ko) {
                 var id = ++seq;
                 waiting[id] = [ok, ko];
-                w.postMessage({ t: 'q', id: id, q: q, limit: limit, noRest: noRest });
+                w.postMessage({ t: 'q', id: id, q: q, limit: limit, noRest: noRest, filter: filter || null });
               });
             },
             size: m.size, mode: 'worker'
@@ -1119,10 +1212,19 @@
     }
     return enginePromise;
   }
-  function ask(q, limit, noRest) { return load().then(function (e) { return e.ask(q, limit, noRest); }); }
+  function ask(q, limit, noRest, filter) { return load().then(function (e) { return e.ask(q, limit, noRest, filter); }); }
 
   // ===== MĚŘENÍ (GA4) =====
+  // Do analytiky nikdy osobní údaje: e-mail a telefon vložený do vyhledávání se nahradí, text se zkrátí.
+  function cleanTerm(v) {
+    return String(v == null ? '' : v).slice(0, 100)
+      .replace(/[^\s@]+@[^\s@]+/g, '[email]')
+      .replace(/\+\d[\d ]{8,15}\d/g, '[tel]')
+      .replace(/(^|[^\d])\d{3} \d{3} \d{3}(?![\d])/g, '$1[tel]');
+  }
   function track(name, params) {
+    params = params || {};
+    for (var k in params) if (typeof params[k] === 'string') params[k] = cleanTerm(params[k]);
     try {
       if (typeof window.gtag === 'function') window.gtag('event', name, params);
       else (window.dataLayer = window.dataLayer || []).push(Object.assign({ event: name }, params));
@@ -1131,11 +1233,58 @@
 
   // ===== UI =====
   var activeInput = null, results = [], cursor = -1, lastQuery = '', idleTimer = null, lastTracked = '', lastTotal = 0, lastMissing = '', lastCorrected = '', lastPurpose = '';
+  var lastCats = [], hist = null;
   var fmt = function (n) {
     if (n == null) return '';
     return new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n) + ' Kč';
   };
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // jen http(s) odkazy (index, historie); javascript: a jiné schéma se nevykreslí
+  function safeUrl(u) { return typeof u === 'string' && /^https?:\/\/[^\s"'<>]+$/.test(u) && u.length < 600; }
+
+  // ===== HISTORIE (jen v tomto prohlížeči) =====
+  var HKEY = 'psearch3.hist';
+  function histAllowed() {
+    if (!CONFIG.history) return false;
+    try {
+      var sh = window.shoptet, c = sh && sh.consent;
+      if (c && typeof c.isAccepted === 'function') return !!c.isAccepted((sh.config && sh.config.cookiesConsentOptPersonalisation) || 'personalisation');
+    } catch (e) {}
+    return false; // souhlas nejde ověřit → nic neukládat
+  }
+  function histEmpty() { return { q: [], p: [] }; }
+  function histRead() {
+    if (!histAllowed()) { histDrop(); return histEmpty(); }
+    var h = null, now = Date.now(), ttl = CONFIG.historyDays * 864e5, max = CONFIG.historyMax;
+    try { h = JSON.parse(localStorage.getItem(HKEY) || 'null'); } catch (e) { h = null; } // zablokované úložiště, poškozená data
+    if (!h || h.v !== 1) return histEmpty();
+    function fresh(list, at) {
+      return (Array.isArray(list) ? list : []).filter(function (x) {
+        return Array.isArray(x) && typeof x[0] === 'string' && x[0] && typeof x[at] === 'number' && now - x[at] < ttl && x[at] < now + 864e5;
+      }).slice(0, max);
+    }
+    return { q: fresh(h.q, 1), p: fresh(h.p, 2).filter(function (x) { return safeUrl(x[1]); }) };
+  }
+  function histSave(h) {
+    try {
+      if (!h.q.length && !h.p.length) localStorage.removeItem(HKEY);
+      else localStorage.setItem(HKEY, JSON.stringify({ v: 1, q: h.q, p: h.p }));
+    } catch (e) {}
+  }
+  function histDrop() { try { if (localStorage.getItem(HKEY) != null) localStorage.removeItem(HKEY); } catch (e) {} }
+  function histQuery(q) {
+    q = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (q.length < CONFIG.minChars || /@|\+\d{6}|\d{3} \d{3} \d{3}/.test(q) || !histAllowed()) return; // e-mail, telefon se neukládá
+    var h = histRead(), k = norm(q).trim();
+    h.q = [[q, Date.now()]].concat(h.q.filter(function (x) { return norm(x[0]).trim() !== k; })).slice(0, CONFIG.historyMax);
+    histSave(h);
+  }
+  function histProduct(it) {
+    if (!it || !safeUrl(it.url) || !histAllowed()) return;
+    var h = histRead();                       // jen název a adresa – žádná cena ani skladovost
+    h.p = [[String(it.name).slice(0, 140), it.url, Date.now()]].concat(h.p.filter(function (x) { return x[1] !== it.url; })).slice(0, CONFIG.historyMax);
+    histSave(h);
+  }
   function highlight(name, terms) {
     return name.split(/(\s+)/).map(function (w) {
       var n = norm(w).replace(/[^a-z0-9.x\/]/g, '').replace(/\.0+(?=[x\/]|$)/g, '');
@@ -1163,8 +1312,51 @@
     panel.style.top = top + 'px';
     panel.style.maxHeight = Math.max(200, bottom - top - 12) + 'px';
   }
-  function open() { if (!panel.parentNode) document.body.appendChild(panel); panel.style.display = 'block'; place(); }
-  function close() { panel.style.display = 'none'; cursor = -1; expanded = false; }
+  function open() {
+    if (!panel.parentNode) { document.body.appendChild(panel); document.body.appendChild(live); }
+    panel.style.display = 'block';
+    if (activeInput) activeInput.setAttribute('aria-expanded', 'true');
+    place();
+  }
+  function close() {
+    panel.style.display = 'none'; cursor = -1; expanded = false;
+    if (activeInput) { activeInput.setAttribute('aria-expanded', 'false'); activeInput.removeAttribute('aria-activedescendant'); }
+  }
+  function say(t) { live.textContent = t; }
+  // odkazy na kategorie (ověřené adresy z indexu); u nulového výsledku jen jako alternativa s jasným popiskem
+  function catsHtml(cats, label) {
+    cats = (cats || []).filter(function (c) { return c && c.name && safeUrl(c.url); });
+    lastCats = cats;
+    if (!cats.length) return '';
+    return '<div class="ps-cats"><span class="ps-cl">' + label + '</span>' + cats.map(function (c, i) {
+      return '<a class="ps-cat" role="option" data-i="c' + i + '" href="' + esc(c.url) + '">' + esc(c.name) + '</a>';
+    }).join('') + '</div>';
+  }
+  function renderHistory() {
+    hist = histRead();
+    if (!hist.q.length && !hist.p.length) return close();
+    results = []; cursor = -1; restQuery = ''; lastCats = [];
+    var html = '';
+    if (hist.q.length) html += '<div class="ps-h">Nedávná hledání</div>' + hist.q.map(function (x, i) {
+      return '<div class="ps-hrow"><button type="button" class="ps-all" role="option" data-i="h' + i + '">' + esc(x[0]) + '</button>' +
+        '<button type="button" class="ps-x" tabindex="-1" data-x="q' + i + '" aria-label="Odebrat z historie: ' + esc(x[0]) + '">×</button></div>';
+    }).join('');
+    if (hist.p.length) html += '<div class="ps-h">Naposledy prohlížené</div>' + hist.p.map(function (x, i) {
+      return '<div class="ps-hrow"><a class="ps-all" role="option" data-i="v' + i + '" href="' + esc(x[1]) + '">' + esc(x[0]) + '</a>' +
+        '<button type="button" class="ps-x" tabindex="-1" data-x="p' + i + '" aria-label="Odebrat z historie: ' + esc(x[0]) + '">×</button></div>';
+    }).join('');
+    html += '<button type="button" class="ps-clear" data-x="all">Vymazat historii</button>';
+    panel.innerHTML = html;
+    open();
+  }
+  function histRemove(key) {
+    var h = histRead();
+    if (key === 'all') { h = histEmpty(); track('naseptavac_historie', { akce: 'smazat_vse' }); }
+    else if (key.charAt(0) === 'q') h.q.splice(Number(key.slice(1)), 1);
+    else if (key.charAt(0) === 'p') h.p.splice(Number(key.slice(1)), 1);
+    histSave(h);
+    renderHistory();
+  }
 
   var expanded = false, restQuery = '';
   function render(q, res, isExpanded, note) {
@@ -1177,13 +1369,15 @@
       note = 'Hledáme i: ' + res.corrected.map(function (c) { return '„' + esc(shownWord(c.to, res.items)) + '“'; })
         .filter(function (x, k, a) { return a.indexOf(x) === k; }).slice(0, 3).join(', ');
     }
-    var shopBtn = '<button type="button" class="ps-all ps-shop" data-i="shop">Hledat „' + esc(activeInput ? activeInput.value.trim() : q) + '“ v celém e-shopu</button>';
+    var shopBtn = '<button type="button" class="ps-all ps-shop" role="option" data-i="shop">Hledat „' + esc(activeInput ? activeInput.value.trim() : q) + '“ v celém e-shopu</button>';
     if (!res.items.length) {
       restQuery = res.rest || '';
       var msg = 'Pro tento dotaz jsme nenašli odpovídající produkty.' + (restQuery ? '' : ' Zkuste kratší výraz nebo kód produktu.');
       panel.innerHTML = '<div class="ps-msg">' + msg + '</div>' +
-        (restQuery ? '<button type="button" class="ps-all" data-i="rest">Zobrazit výsledky jen pro „' + esc(restQuery) + '“ (' + res.restTotal + ')</button>' : '') +
+        (restQuery ? '<button type="button" class="ps-all" role="option" data-i="rest">Zobrazit výsledky jen pro „' + esc(restQuery) + '“ (' + res.restTotal + ')</button>' : '') +
+        (restQuery ? catsHtml(res.restCats, 'Kategorie pro „' + esc(restQuery) + '“:') : catsHtml([], '')) +
         shopBtn;
+      say('Nic nenalezeno');
       return open();
     }
     var top = note ? '<div class="ps-note">' + note + '</div>' : '';
@@ -1191,19 +1385,21 @@
       var meta = [];
       if (it.manufacturer) meta.push('<span>' + esc(it.manufacturer) + '</span>');
       if (it.code) meta.push('<span>kód ' + esc(it.code) + '</span>');
-      return '<a class="ps-item" role="option" data-i="' + i + '" href="' + esc(it.url) + '">' +
+      return '<a class="ps-item" role="option" data-i="' + i + '" href="' + (safeUrl(it.url) ? esc(it.url) : '#') + '">' +
         (it.img ? '<img class="ps-img" loading="lazy" alt="" data-o="' + esc(it.img) + '" src="' + esc(CONFIG.thumb(it.img)) + '">' : '<span class="ps-img"></span>') +
         '<span><span class="ps-name">' + highlight(it.name, res.terms) + '</span><span class="ps-meta">' + meta.join('') + '</span></span>' +
         '<span class="ps-price">' + priceHtml(it) + (it.stock ? '<span class="ps-stock">Skladem</span>' : '') + '</span></a>';
     }).join('');
+    html += catsHtml(res.cats, 'Kategorie:');
     if (!expanded && res.total > res.items.length) {
-      html += '<button type="button" class="ps-all" data-i="all">Zobrazit všechny výsledky (' + res.total + ')</button>';
+      html += '<button type="button" class="ps-all" role="option" data-i="all">Zobrazit všechny výsledky (' + res.total + ')</button>';
     } else {
       if (res.total > res.items.length) html += '<div class="ps-msg">Zobrazeno ' + res.items.length + ' z ' + res.total + '. Upřesněte hledání.</div>';
       html += shopBtn;
     }
     panel.innerHTML = html;
     open();
+    say(res.total === 1 ? '1 výsledek' : res.total + (res.total >= 2 && res.total <= 4 ? ' výsledky' : ' výsledků'));
     if (expanded) panel.scrollTop = 0;
   }
 
@@ -1238,16 +1434,19 @@
     }, function () {});
   }
 
+  var NAV = '.ps-item,.ps-all,.ps-cat,.ps-clear';
   function setCursor(i) {
-    var nodes = panel.querySelectorAll('.ps-item,.ps-all');
+    var nodes = panel.querySelectorAll(NAV);
     if (!nodes.length) return;
     cursor = (i + nodes.length) % nodes.length;
-    nodes.forEach(function (n, j) { n.classList.toggle('on', j === cursor); });
+    nodes.forEach(function (n, j) { n.classList.toggle('on', j === cursor); n.id = 'psearch3-o' + j; n.setAttribute('aria-selected', j === cursor ? 'true' : 'false'); });
+    if (activeInput) activeInput.setAttribute('aria-activedescendant', nodes[cursor].id);
     nodes[cursor].scrollIntoView({ block: 'nearest' });
   }
 
   function submitAll() {
     var q = activeInput.value.trim();
+    histQuery(q);
     var form = activeInput.form;
     if (form) form.submit();
     else location.href = CONFIG.searchUrl + encodeURIComponent(q);
@@ -1257,7 +1456,9 @@
     var it = results[i];
     if (!it) return;
     track('naseptavac_klik', { search_term: activeInput.value.trim(), pozice: i + 1, produkt: it.name });
-    location.href = it.url;
+    histQuery(activeInput.value);
+    histProduct(it);
+    if (safeUrl(it.url)) location.href = it.url;
   }
 
   function scheduleTrack(q) {
@@ -1275,9 +1476,9 @@
 
   function run(input) {
     activeInput = input;
-    var q = input.value.trim();
+    var q = input.value.trim().slice(0, CONFIG.maxQuery);
     lastQuery = q;
-    if (q.length < CONFIG.minChars) return close();
+    if (q.length < CONFIG.minChars) return q ? close() : renderHistory();
     if (!engine) {
       panel.innerHTML = '<div class="ps-msg">Načítám produkty…</div>';
       open();
@@ -1297,49 +1498,101 @@
     input.__psearch = true;
     if (input.form) input.form.__psearch = true;
     input.setAttribute('autocomplete', 'off');
+    input.setAttribute('role', 'combobox');
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-controls', 'psearch3');
+    input.setAttribute('aria-expanded', 'false');
     var t = null;
-    input.addEventListener('focus', function () { activeInput = input; load().catch(function () {}); if (input.value.trim().length >= CONFIG.minChars) run(input); });
+    input.addEventListener('focus', function () {
+      activeInput = input;
+      load().catch(function () {});
+      var v = input.value.trim();
+      if (v.length >= CONFIG.minChars) run(input); else if (!v) renderHistory();
+    });
     input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { run(input); }, 60); });
     input.addEventListener('keydown', function (e) {
       if (panel.style.display !== 'block') return;
       if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(cursor + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(cursor - 1); }
       else if (e.key === 'Escape') { e.preventDefault(); close(); } // zavře panel, dotaz v poli zůstane
+      else if (e.key === 'Tab') close();                              // Tab odchází z pole → panel se zavře
+      else if (e.key === 'Delete' && cursor >= 0) {                   // Delete na položce historie ji odebere
+        var di = (panel.querySelectorAll(NAV)[cursor] || { getAttribute: function () { return ''; } }).getAttribute('data-i') || '';
+        if (/^[hv]\d+$/.test(di)) { e.preventDefault(); histRemove((di.charAt(0) === 'h' ? 'q' : 'p') + di.slice(1)); }
+      }
       else if (e.key === 'Enter' && cursor >= 0) {
         e.preventDefault();
         if (cursor < results.length) go(cursor);
-        else act(panel.querySelectorAll('.ps-item,.ps-all')[cursor]);
+        else act(panel.querySelectorAll(NAV)[cursor]);
       }
     });
     // Enter (bez vybrané položky) a tlačítko Hledat vždy otevřou stránku /vyhledavani/ (jako v2).
     // Na ní se nad výpis Shoptetu doplní výsledky z tohoto vyhledávání (resultsPage).
     if (input.form && !input.form.__psearch3) {
       input.form.__psearch3 = true;
-      input.form.addEventListener('submit', function () { close(); });
+      input.form.addEventListener('submit', function () { histQuery(input.value); close(); });
     }
   }
 
   function act(el) {
     if (!el) return;
-    var i = el.getAttribute('data-i');
+    if (el.getAttribute('data-x')) return histRemove(el.getAttribute('data-x'));
+    var i = el.getAttribute('data-i') || '';
     if (i === 'all') expand();
     else if (i === 'rest') showRest();
     else if (i === 'shop') submitAll();
-    else go(Number(i));
+    else if (i.charAt(0) === 'c') {
+      var c = lastCats[Number(i.slice(1))];
+      if (!c) return;
+      track('naseptavac_kategorie', { search_term: activeInput ? activeInput.value.trim() : lastQuery, kategorie: c.name });
+      if (activeInput) histQuery(activeInput.value);
+      location.href = c.url;
+    } else if (i.charAt(0) === 'h') {
+      var hq = hist && hist.q[Number(i.slice(1))];
+      if (!hq || !activeInput) return;
+      track('naseptavac_historie', { akce: 'dotaz' });
+      activeInput.value = hq[0];
+      run(activeInput);
+    } else if (i.charAt(0) === 'v') {
+      var hp = hist && hist.p[Number(i.slice(1))];
+      if (!hp || !safeUrl(hp[1])) return;
+      track('naseptavac_historie', { akce: 'produkt' });
+      location.href = hp[1];
+    } else go(Number(i));
   }
 
   // ===== STRÁNKA VÝSLEDKŮ /vyhledavani/ =====
-  function card(it) {
-    return '<a class="ps-card" href="' + esc(it.url) + '">' +
+  function card(it, i) {
+    return '<a class="ps-card" data-i="' + i + '" href="' + (safeUrl(it.url) ? esc(it.url) : '#') + '">' +
       (it.img ? '<img class="ps-img" loading="lazy" alt="" data-o="' + esc(it.img) + '" src="' + esc(CONFIG.thumb(it.img)) + '">' : '<span class="ps-img"></span>') +
       '<span><span class="ps-name">' + esc(it.name) + '</span>' +
       '<span class="ps-price">' + priceHtml(it) + '</span>' + (it.stock ? '<span class="ps-stock">Skladem</span>' : '') + '</span></a>';
   }
+  function pageCats(cats, label) {
+    cats = (cats || []).filter(function (c) { return c && c.name && safeUrl(c.url); });
+    return cats.length ? '<div class="ps-cats"><span class="ps-cl">' + label + '</span>' + cats.map(function (c) {
+      return '<a class="ps-cat" href="' + esc(c.url) + '">' + esc(c.name) + '</a>';
+    }).join('') + '</div>' : '';
+  }
+  // Filtry jen z dat, která index spolehlivě má: „Skladem“ (stejný údaj jako štítek u produktu, z posledního
+  // sestavení indexu) a výrobce. Filtruje se v jádru ze všech nalezených produktů, ne jen ze zobrazených.
+  function filtersHtml(f, sel) {
+    if (!f || f.total < 2) return '';
+    var out = '';
+    if (f.stock > 0 && f.stock < f.total) out += '<label><input type="checkbox" class="ps-fs"' + (sel.stock ? ' checked' : '') + '> Jen skladem (' + f.stock + ')</label>';
+    if (f.manus.length >= 2) {
+      out += '<label>Výrobce: <select class="ps-fm"><option value="">všichni</option>' + f.manus.map(function (m) {
+        return '<option value="' + esc(m[0]) + '"' + (sel.manu === m[0] ? ' selected' : '') + '>' + esc(m[0]) + ' (' + m[1] + ')</option>';
+      }).join('') + '</select></label>';
+    }
+    return out ? '<div class="ps-filt" role="group" aria-label="Filtrovat výsledky">' + out + '</div>' : '';
+  }
   function resultsPage() {
     if (CONFIG.resultsPage === 'off' || location.pathname.indexOf('/vyhledavani') !== 0) return;
-    var q = (new URLSearchParams(location.search).get('string') || '').trim();
+    var q = (new URLSearchParams(location.search).get('string') || '').trim().slice(0, CONFIG.maxQuery);
     if (q.length < CONFIG.minChars) return;
-    ask(q, CONFIG.expandLimit).then(function (res) {
+    var sel = {}, facets = null, box = null, items = [];
+    ask(q, CONFIG.expandLimit, false, sel).then(function (res) {
       var ev = { search_term: q, pocet_vysledku: res.total, chybi: (res.missing || []).join(' ') };
       if (corrText(res)) ev.oprava = corrText(res);
       if (res.purpose) ev.ucel = res.purpose.q;
@@ -1348,25 +1601,10 @@
       var content = document.getElementById('content');
       if (!content) return;
       var shopList = document.getElementById('products-found');
-      var box = document.createElement('div');
+      box = document.createElement('div');
       box.id = 'psearch-page';
-      var html = '';
-      if (!res.total) {
-        html = '<div class="ps-note">Pro tento dotaz jsme nenašli odpovídající produkty.' +
-          (res.rest ? ' <a href="' + esc(CONFIG.searchUrl + encodeURIComponent(res.rest)) + '">Zobrazit výsledky jen pro „' + esc(res.rest) + '“ (' + res.restTotal + ')</a>' : '') + '</div>';
-      } else {
-        if (res.purpose) html += '<div class="ps-note">Zobrazujeme ' + esc(res.purpose.note) + '.</div>';
-        html += '<h4>Nalezené produkty (' + res.total + ')</h4><div class="ps-grid">' +
-          res.items.slice(0, CONFIG.pageLimit).map(card).join('') + '</div>';
-        if (res.items.length > CONFIG.pageLimit) html += '<button type="button" class="ps-more">Zobrazit další (' + (res.items.length - CONFIG.pageLimit) + ')</button>';
-        if (res.total > res.items.length) html += '<p class="ps-msg">Zobrazeno ' + res.items.length + ' z ' + res.total + '. Upřesněte hledání.</p>';
-      }
-      box.innerHTML = html;
-      var more = box.querySelector('.ps-more');
-      if (more) more.addEventListener('click', function () {
-        box.querySelector('.ps-grid').insertAdjacentHTML('beforeend', res.items.slice(CONFIG.pageLimit).map(card).join(''));
-        more.remove();
-      });
+      facets = res.facets || null;
+      draw(res);
       box.addEventListener('error', imgFallback, true);
       if (shopList) {
         shopList.parentNode.insertBefore(box, shopList);
@@ -1379,11 +1617,48 @@
         var h = content.querySelector('h1,h2');
         if (h) h.insertAdjacentElement('afterend', box); else content.insertBefore(box, content.firstChild);
       }
-      box.addEventListener('click', function (ev) {
-        var a = ev.target.closest('a.ps-card');
-        if (a) track('naseptavac_stranka_klik', { search_term: q, produkt: a.textContent.slice(0, 100) });
+      box.addEventListener('click', function (e) {
+        var a = e.target.closest('a.ps-card');
+        if (a) {
+          track('naseptavac_stranka_klik', { search_term: q, produkt: a.textContent.slice(0, 100) });
+          histProduct(items[Number(a.getAttribute('data-i'))]);
+          return;
+        }
+        var c = e.target.closest('a.ps-cat');
+        if (c) track('naseptavac_kategorie', { search_term: q, kategorie: c.textContent.slice(0, 100), stranka: 1 });
+      });
+      box.addEventListener('change', function (e) {
+        var t = e.target;
+        if (t.classList.contains('ps-fs')) sel.stock = t.checked || undefined;
+        else if (t.classList.contains('ps-fm')) sel.manu = t.value || undefined;
+        else return;
+        track('naseptavac_filtr', { search_term: q, filtr: t.classList.contains('ps-fs') ? 'skladem' : 'vyrobce', hodnota: t.classList.contains('ps-fs') ? String(!!t.checked) : (t.value || 'vse') });
+        ask(q, CONFIG.expandLimit, false, sel).then(draw).catch(function () {});
       });
     }).catch(function () {});
+
+    function draw(res) {
+      items = res.items;
+      var html = '';
+      if (!res.total && !facets) {
+        html = '<div class="ps-note">Pro tento dotaz jsme nenašli odpovídající produkty.' +
+          (res.rest ? ' <a href="' + esc(CONFIG.searchUrl + encodeURIComponent(res.rest)) + '">Zobrazit výsledky jen pro „' + esc(res.rest) + '“ (' + res.restTotal + ')</a>' : '') + '</div>' +
+          (res.rest ? pageCats(res.restCats, 'Kategorie pro „' + esc(res.rest) + '“:') : '');
+      } else {
+        if (res.purpose) html += '<div class="ps-note">Zobrazujeme ' + esc(res.purpose.note) + '.</div>';
+        html += '<h4>Nalezené produkty (' + res.total + ')</h4>' + pageCats(res.cats, 'Kategorie:') + filtersHtml(facets, sel) +
+          '<div class="ps-grid">' + res.items.slice(0, CONFIG.pageLimit).map(card).join('') + '</div>';
+        if (!res.total) html += '<p class="ps-msg">Žádný produkt nesplňuje zvolený filtr.</p>';
+        if (res.items.length > CONFIG.pageLimit) html += '<button type="button" class="ps-more">Zobrazit další (' + (res.items.length - CONFIG.pageLimit) + ')</button>';
+        if (res.total > res.items.length) html += '<p class="ps-msg">Zobrazeno ' + res.items.length + ' z ' + res.total + '. Upřesněte hledání.</p>';
+      }
+      box.innerHTML = html;
+      var more = box.querySelector('.ps-more');
+      if (more) more.addEventListener('click', function () {
+        box.querySelector('.ps-grid').insertAdjacentHTML('beforeend', res.items.slice(CONFIG.pageLimit).map(function (it, k) { return card(it, k + CONFIG.pageLimit); }).join(''));
+        more.remove();
+      });
+    }
   }
 
   // malý náhled neexistuje → původní obrázek, a když ani ten, skrýt
@@ -1396,7 +1671,7 @@
 
   panel.addEventListener('mousedown', function (e) { e.preventDefault(); });
   panel.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-i]');
+    var el = e.target.closest('[data-x],[data-i]');
     if (!el) return;
     e.preventDefault();
     act(el);

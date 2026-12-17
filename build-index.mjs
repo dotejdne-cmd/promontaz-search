@@ -7,7 +7,8 @@
 //           UNIT_PAGES (max. počet stránek výpisu kategorií za jeden build; 0 = jednotky nezjišťovat),
 //           MAX_DROP (největší povolený pokles počtu produktů proti minulému indexu, výchozí 0.1 = 10 %),
 //           RETRY_DELAY_MS (pauza mezi pokusy o stažení feedu, výchozí 20 s),
-//           CARRY_MISSING=1 (jen se SITEMAP_URL='': produkty mimo feed převzít z minulého indexu – zkouška offline)
+//           CARRY_MISSING=1 (jen se SITEMAP_URL='': produkty mimo feed převzít z minulého indexu – zkouška offline),
+//           MENU_URL (stránka s menu kategorií pro ověřené odkazy kategorií, výchozí titulní stránka; '' = nenačítat)
 //
 // Bezpečné zveřejnění (12/2026): když feed nejde stáhnout (Shoptet dočasně blokuje IP adresu běhu – HTTP 403
 // „Access temporarily blocked“), je neúplný, nebo nový index neprojde kontrolou (checkIndex: počet, pokles,
@@ -31,6 +32,7 @@ import { createRequire } from 'node:module';
 import { normPack, pageUnit, refreshUnits } from './build-units.mjs';
 import { parseFeed, pageParams, paramWords, orderCode, mergeKw, fetchText, feedComplete, checkIndex, decode, BlockedError } from './build-feed.mjs';
 import { writeRelease, releaseConfig } from './release.mjs';
+import { parseMenu, categoryLinks, carryLinks, qualityReport } from './build-quality.mjs';
 
 const require = createRequire(import.meta.url);
 const FEED = process.env.FEED_URL || 'https://www.promontaz.cz/heureka/export/products.xml';
@@ -44,6 +46,7 @@ const UNIT_PAGES = Number(process.env.UNIT_PAGES ?? 200);
 const UNIT_MAX_AGE = Number(process.env.UNIT_MAX_AGE ?? 14);   // dní; starší jednotka se zahodí (nic nezůstane zastaralé)
 const RETRY_DELAY = Number(process.env.RETRY_DELAY_MS ?? 20000);
 const CARRY_MAX_AGE = Number(process.env.CARRY_MAX_AGE ?? 7);   // dní: produkt převzatý z minulého indexu (stránka/sitemap nedostupná) po týdnu vypadne
+const MENU = process.env.MENU_URL ?? 'https://www.promontaz.cz/';   // titulní stránka s menu kategorií ('' = nenačítat)
 const TODAY = Math.floor(Date.now() / 864e5);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const log = (m) => console.warn(`  ${m}`);
@@ -317,6 +320,18 @@ async function build() {
   ]);
   const data = { v: 1, built: new Date().toISOString(), base, imgBase, cats, manus, items, unitChecked, unitPages, carry: carryDay };
 
+  // ===== 4b) odkazy na kategorie (3.4): jen adresy z menu e-shopu (1 stránka); výpadek → z minulého indexu =====
+  try {
+    if (!MENU) throw new Error('MENU_URL je prázdné');
+    const menu = parseMenu(await getText(MENU, { tries: 2 }));
+    if (menu.size < 50) throw new Error(`menu má jen ${menu.size} odkazů`);
+    Object.assign(data, categoryLinks(data, menu));
+    console.log(`Kategorie: ${data.catUrl.filter(Boolean).length}/${cats.length} s ověřenou adresou (menu ${menu.size} odkazů)`);
+  } catch (e) {
+    Object.assign(data, carryLinks(data, prev));
+    console.warn(`Odkazy kategorií z menu nenačteny (${e.message}); z minulého indexu ${data.catUrl.filter(Boolean).length}`);
+  }
+
   // ===== 5) pojistka: nový index musí projít kontrolou ve stabilní i zkušební verzi =====
   const { stable } = releaseConfig();
   const engines = [
@@ -331,10 +346,22 @@ async function build() {
 
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(data));
+  // ===== 6) kvalita dat (3.4): jen diagnostika do quality.json a status.json, zveřejnění neblokuje =====
+  let kvalita = null;
+  try {
+    const qr = qualityReport(data, prev);
+    qr.souhrn.kB = Math.round(fs.statSync(path.join(OUT, 'index.json')).size / 1024);
+    if (prev) qr.souhrn.kBPredtim = Math.round(JSON.stringify(prev).length / 1024);
+    if (qr.souhrn.kBPredtim && Math.abs(qr.souhrn.kB - qr.souhrn.kBPredtim) > qr.souhrn.kBPredtim * 0.2) qr.upozorneni.push(`velikost indexu ${qr.souhrn.kBPredtim} → ${qr.souhrn.kB} kB`);
+    qr.vytvoreno = data.built;
+    fs.writeFileSync(path.join(OUT, 'quality.json'), JSON.stringify(qr, null, 1));
+    kvalita = qr.souhrn;
+    for (const w of qr.upozorneni) warn(`Kvalita dat: ${w}`);
+  } catch (e) { console.warn(`Kontrola kvality selhala: ${e.message}`); }
   const rel = writeRelease(OUT);   // search-v3.js = stabilní verze (package.json), search-v3-next.js = repo
   console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo`);
   const kb = Math.round(fs.statSync(path.join(OUT, 'index.json')).size / 1024);
-  writeStatus({ stav: 'ok', produktu: items.length, zFeedu: fromFeed, prevzato: carried, prevzatoVyprselo: carryExpired, indexBuilt: data.built, kB: kb });
+  writeStatus({ stav: 'ok', produktu: items.length, zFeedu: fromFeed, prevzato: carried, prevzatoVyprselo: carryExpired, indexBuilt: data.built, kB: kb, kvalita });
   console.log(`Index: ${items.length} produktů, ${kb} kB → ${OUT}/index.json`);
 }
 

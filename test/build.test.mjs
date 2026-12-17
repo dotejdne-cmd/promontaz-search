@@ -63,7 +63,7 @@ test('build-index: nové údaje jen na konci položky, pozice 0–9 beze změny 
   const out = path.join(dir, 'out');
   execFileSync(process.execPath, ['build-index.mjs', out], {
     cwd: new URL('..', import.meta.url).pathname,
-    env: { ...process.env, FEED_URL: feed, SITEMAP_URL: '', PREV_INDEX_URL: '', UNIT_PAGES: '0', MIN_ITEMS: '1' },
+    env: { ...process.env, FEED_URL: feed, SITEMAP_URL: '', MENU_URL: '', PREV_INDEX_URL: '', UNIT_PAGES: '0', MIN_ITEMS: '1' },
     stdio: 'pipe',
   });
   const idx = JSON.parse(fs.readFileSync(path.join(out, 'index.json'), 'utf8'));

@@ -1,0 +1,286 @@
+// Prohlížečové testy našeptávače (Playwright): desktop i mobil, Chromium / Firefox / WebKit.
+// Vše lokálně: vlastní server se stránkou napodobující Shoptet a snímkem skutečného indexu; žádný požadavek
+// na živý e-shop ani CDN (adresy produktů a obrázků se zachytí). Nic se neodesílá, nic se neobjednává.
+// Použití: node tools/e2e.mjs [--browsers chromium,firefox,webkit] [--js search-v3.js] [--only název]
+// Konec s chybou (exit 1), když některý test selže; nedostupný prohlížeč se vypíše jako „nespuštěno“.
+import http from 'node:http';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { loadCorpus } from '../test/corpus.mjs';
+const require = createRequire(import.meta.url);
+const pw = require('playwright');
+const ROOT = path.dirname(new URL(import.meta.url).pathname) + '/..';
+const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
+const jsFile = path.resolve(arg('--js', ROOT + '/search-v3.js'));
+const browsers = arg('--browsers', 'chromium').split(',');
+const only = arg('--only', '');
+const idx = JSON.stringify(loadCorpus());
+const idxGz = zlib.gzipSync(idx);
+
+let indexFail = false;
+const PAGE = (body) => `<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test</title><script>window.dataLayer=[];</script><script src="/search-v3.js" defer></script></head><body>
+<header><form action="/vyhledavani/" method="get" id="f"><input type="search" name="string" placeholder="Hledat" aria-label="Hledat"><button>Hledat</button></form></header>
+<main id="content">${body}</main></body></html>`;
+function serve(req, res) {
+  const u = new URL(req.url, 'http://x');
+  let body = null, type = 'text/html; charset=utf-8';
+  if (u.pathname === '/') body = PAGE('<h1>Test</h1>' + '<p>Obsah stránky</p>'.repeat(30));
+  else if (u.pathname === '/dvakrat/') body = PAGE('<h1>Dvakrát</h1>').replace('</head>', '<script src="/search-v3.js" defer></script></head>');
+  else if (u.pathname.indexOf('/vyhledavani') === 0) body = PAGE('<h1>Vyhledávání</h1><div class="listingControls">řazení</div><div id="products-found"><p>výpis Shoptetu</p></div>');
+  else if (u.pathname === '/index.json') {
+    if (indexFail) { res.writeHead(500); return res.end(); }
+    res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'access-control-allow-origin': '*' });
+    return res.end(idxGz);
+  } else if (u.pathname === '/search-v3.js') { body = fs.readFileSync(jsFile, 'utf8'); type = 'text/javascript'; }
+  if (body == null) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'content-type': type });
+  res.end(body);
+}
+const srv = http.createServer(serve).listen(0);
+const BASE = 'http://127.0.0.1:' + srv.address().port;
+
+// souhlas s cookies (Shoptet): personalizace ano/ne
+const consentScript = (ok) => `window.shoptet={config:{cookiesConsentOptPersonalisation:'personalisation'},consent:{isAccepted:function(k){return ${ok ? 'true' : 'false'}&&k==='personalisation';}}};`;
+
+async function newPage(browser, dev, { consent = true, init = '' } = {}) {
+  const ctx = await browser.newContext(dev);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  // nic mimo lokální server: produkty a kategorie e-shopu → prázdná stránka, obrázky CDN → zrušit
+  await ctx.route('**/*', (route) => {
+    const u = route.request().url();
+    if (u.startsWith(BASE) || u.startsWith('blob:') || u.startsWith('data:')) return route.continue();
+    if (/^https:\/\/www\.promontaz\.cz\//.test(u) && route.request().resourceType() === 'document') return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>stránka e-shopu</body></html>' });
+    return route.abort();
+  });
+  await page.addInitScript(consentScript(consent) + init);
+  return { ctx, page, errors };
+}
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function typeQuery(page, q) {
+  await page.click('input[name=string]');
+  await page.fill('input[name=string]', '');
+  await page.type('input[name=string]', q, { delay: 20 });
+  await page.waitForFunction(() => {
+    const p = document.getElementById('psearch3');
+    return p && p.style.display === 'block' && !/Načítám/.test(p.textContent) && !!p.querySelector('.ps-item,.ps-msg');
+  }, null, { timeout: 30000 });
+  await sleep(300); // poslední stisk: prodleva 60 ms + odpověď workeru
+}
+function ok(c, msg) { if (!c) throw new Error(msg); }
+
+const TESTS = {
+  async 'panel: výsledky, kategorie, worker, ARIA'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev);
+    await page.goto(BASE + '/');
+    await typeQuery(page, 'jističe');
+    const n = await page.locator('#psearch3 .ps-item').count();
+    ok(n >= 5, 'málo výsledků: ' + n);
+    const cats = await page.$$eval('#psearch3 .ps-cat', a => a.map(x => [x.textContent, x.getAttribute('href')]));
+    ok(cats.length && cats[0][0] === 'Jističe' && cats[0][1] === 'https://www.promontaz.cz/jistice-2/', 'kategorie: ' + JSON.stringify(cats));
+    const mode = await page.evaluate(() => window.__psearch3Engine);
+    ok(mode === 'worker', 'jádro neběží ve workeru: ' + mode);
+    const aria = await page.$eval('input[name=string]', i => [i.getAttribute('role'), i.getAttribute('aria-expanded'), i.getAttribute('aria-controls')]);
+    ok(aria.join() === 'combobox,true,psearch3', 'ARIA: ' + aria);
+    const live = await page.evaluate(() => document.querySelector('.ps-sr') && document.querySelector('.ps-sr').textContent);
+    ok(/výsled/.test(live || ''), 'hlášení pro čtečku: ' + live);
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'klávesnice: šipky, kategorie, Escape, Tab'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev);
+    await page.goto(BASE + '/');
+    await typeQuery(page, 'vruty');
+    const items = await page.locator('#psearch3 .ps-item').count();
+    for (let k = 0; k <= items; k++) await page.keyboard.press('ArrowDown');
+    const on = await page.evaluate(() => { const i = document.querySelector('input[name=string]'); const el = document.getElementById(i.getAttribute('aria-activedescendant')); return el && el.className; });
+    ok(/ps-cat/.test(on || ''), 'za produkty má být kategorie, je: ' + on);
+    await page.keyboard.press('Escape');
+    ok(await page.$eval('#psearch3', p => p.style.display) === 'none', 'Escape nezavřel panel');
+    ok(await page.$eval('input[name=string]', i => i.value) === 'vruty', 'Escape smazal dotaz');
+    await typeQuery(page, 'vruty');
+    await page.keyboard.press('Tab');
+    ok(await page.$eval('#psearch3', p => p.style.display) === 'none', 'Tab nezavřel panel');
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'historie se souhlasem: uloží, zobrazí, odebere, smaže; bez cen'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev, { consent: true });
+    await page.goto(BASE + '/');
+    await typeQuery(page, 'vruty 6x120');
+    const name = await page.locator('#psearch3 .ps-item .ps-name').first().textContent();
+    await Promise.all([page.waitForURL(/promontaz\.cz/), page.locator('#psearch3 .ps-item').first().click()]);
+    await page.goto(BASE + '/');
+    const raw = await page.evaluate(() => localStorage.getItem('psearch3.hist'));
+    ok(raw && /vruty 6x120/.test(raw), 'dotaz neuložen: ' + raw);
+    const hj = JSON.parse(raw);   // jen [dotaz, čas] a [název, adresa, čas] – žádná cena ani skladovost
+    ok(hj.q.every(x => x.length === 2) && hj.p.every(x => x.length === 3 && /^https:/.test(x[1])) && !/\d\s*Kč|"price"|"stock"|Skladem/.test(raw), 'v historii nesmí být cena ani sklad: ' + raw);
+    await page.click('input[name=string]');
+    await page.waitForSelector('#psearch3 .ps-h', { timeout: 10000 });
+    const txt = await page.$eval('#psearch3', p => p.textContent);
+    ok(/Nedávná hledání/.test(txt) && /vruty 6x120/.test(txt), 'historie dotazů: ' + txt.slice(0, 200));
+    ok(txt.indexOf(name.trim().slice(0, 30)) >= 0, 'naposledy prohlížené: ' + txt.slice(0, 300));
+    // odebrat jeden dotaz
+    await page.locator('#psearch3 .ps-x[data-x="q0"]').click();
+    const t2 = await page.$eval('#psearch3', p => p.textContent);
+    ok(!/vruty 6x120/.test(t2.split('Naposledy')[0]), 'dotaz se neodebral');
+    // vymazat vše
+    await page.locator('#psearch3 .ps-clear').click();
+    ok(await page.evaluate(() => localStorage.getItem('psearch3.hist')) === null, 'historie se nesmazala');
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'historie bez souhlasu: nic se neukládá, staré se smaže'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev, { consent: false, init: `try{localStorage.setItem('psearch3.hist',JSON.stringify({v:1,q:[['stary',Date.now()]],p:[]}))}catch(e){}` });
+    await page.goto(BASE + '/');
+    await typeQuery(page, 'vruty');
+    await page.locator('#psearch3 .ps-item').first().click();
+    await page.goto(BASE + '/');
+    await page.evaluate(() => localStorage.removeItem('__x'));
+    await page.click('input[name=string]');
+    await sleep(400);
+    const raw = await page.evaluate(() => localStorage.getItem('psearch3.hist'));
+    ok(raw === null, 'bez souhlasu nesmí nic zůstat: ' + raw);
+    ok(await page.$eval('#psearch3', p => p.style.display).catch(() => 'none') !== 'block', 'bez souhlasu se historie nezobrazí');
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'poškozená a zablokovaná paměť prohlížeče'(b, dev) {
+    for (const init of [
+      `localStorage.setItem('psearch3.hist','{rozbité')`,
+      `localStorage.setItem('psearch3.hist',JSON.stringify({v:1,q:[[123,'x'],null,['ok',Date.now()+9e12]],p:[['<img src=x onerror="window.__xss=1">','javascript:window.__xss=2',Date.now()],['Produkt','https://www.promontaz.cz/x/',Date.now()]]}))`,
+      `Object.defineProperty(window,'localStorage',{get:function(){throw new Error('blocked')}})`
+    ]) {
+      const { ctx, page, errors } = await newPage(b, dev, { consent: true, init });
+      await page.goto(BASE + '/');
+      await page.click('input[name=string]');
+      await sleep(300);
+      const hrefs = await page.$$eval('#psearch3 a', a => a.map(x => x.getAttribute('href')));
+      ok(!hrefs.some(h => /^javascript:/i.test(h || '')), 'javascript: odkaz: ' + hrefs);
+      await typeQuery(page, 'hmoždinky');
+      ok(await page.locator('#psearch3 .ps-item').count() > 0, 'vyhledávání nefunguje (' + init.slice(0, 40) + ')');
+      ok(await page.evaluate(() => window.__xss) === undefined, 'XSS z historie');
+      ok(!errors.length, 'chyby: ' + errors.join(' | '));
+      await ctx.close();
+    }
+  },
+  async 'nulový výsledek: širší dotaz a kategorie jako alternativa'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev);
+    await page.goto(BASE + '/');
+    await typeQuery(page, 'lepidlo na zrcadla');
+    const txt = await page.$eval('#psearch3', p => p.textContent);
+    ok(/nenašli/.test(txt) && /jen pro „lepidlo“/.test(txt) && /Kategorie pro „lepidlo“/.test(txt), txt);
+    ok(!/skladem/i.test(txt), 'u nulového výsledku se nesmí slibovat dostupnost');
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'stránka výsledků: kategorie, filtr skladem a výrobce'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev);
+    await page.goto(BASE + '/vyhledavani/?string=' + encodeURIComponent('jistič b16'));
+    await page.waitForSelector('#psearch-page .ps-card', { timeout: 30000 });
+    const h = await page.$eval('#psearch-page h4', x => x.textContent);
+    const total = Number((h.match(/\((\d+)\)/) || [])[1]);
+    ok(total > 0, h);
+    ok(await page.locator('#psearch-page .ps-cat').count() >= 1, 'chybí kategorie');
+    ok(await page.locator('#products-found').isVisible(), 'výpis Shoptetu musí zůstat');
+    const sel = page.locator('#psearch-page select.ps-fm');
+    if (await sel.count()) {
+      const opt = await sel.locator('option').nth(1).getAttribute('value');
+      const n = Number((await sel.locator('option').nth(1).textContent()).match(/\((\d+)\)/)[1]);
+      await sel.selectOption(opt);
+      await page.waitForFunction((n) => /\((\d+)\)/.test(document.querySelector('#psearch-page h4').textContent) && Number(document.querySelector('#psearch-page h4').textContent.match(/\((\d+)\)/)[1]) === n, n, { timeout: 10000 });
+    }
+    const fs1 = page.locator('#psearch-page input.ps-fs');
+    if (await fs1.count()) {
+      await fs1.check();
+      await sleep(400);
+      const cards = await page.$$eval('#psearch-page .ps-card', c => c.map(x => /Skladem/.test(x.textContent)));
+      ok(cards.every(Boolean), 'filtr skladem pustil produkt, který skladem není');
+    }
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'analytika: jedna událost na dotaz, bez e-mailu a telefonu'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev);
+    await page.goto(BASE + '/');
+    await typeQuery(page, 'montážní pěna');
+    await sleep(1800);
+    await typeQuery(page, 'jan.novak@example.com +420 777 123 456');
+    await sleep(1800);
+    const dl = await page.evaluate(() => window.dataLayer.filter(e => /^naseptavac/.test(e.event)));
+    const hl = dl.filter(e => e.event === 'naseptavac_hledani');
+    ok(hl.length === 2, 'čekány 2 události hledání (ne za každý znak): ' + JSON.stringify(hl));
+    ok(!JSON.stringify(dl).match(/example\.com|777 123 456|novak/), 'osobní údaj v analytice: ' + JSON.stringify(dl));
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'dlouhý vložený text a dvojí vložení skriptu'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev);
+    await page.goto(BASE + '/dvakrat/');
+    await page.click('input[name=string]');
+    const t = Date.now();
+    await page.fill('input[name=string]', 'vrut 6x120 '.repeat(500));
+    await page.waitForFunction(() => { const p = document.getElementById('psearch3'); return p && p.style.display === 'block' && !/Načítám/.test(p.textContent); }, null, { timeout: 30000 });
+    ok(Date.now() - t < 15000, 'dlouhý dotaz trvá ' + (Date.now() - t) + ' ms');
+    ok(await page.locator('#psearch3').count() === 1, 'dvojí vložení → dva panely');
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'výpadek indexu: zůstane původní vyhledávání Shoptetu'(b, dev) {
+    indexFail = true;
+    try {
+      const { ctx, page } = await newPage(b, dev);
+      await page.goto(BASE + '/');
+      await page.click('input[name=string]');
+      await page.type('input[name=string]', 'vruty', { delay: 20 });
+      await sleep(800);
+      ok(!(await page.evaluate(() => document.documentElement.classList.contains('psearch-on'))), 'při výpadku nesmí skrýt původní našeptávač');
+      await Promise.all([page.waitForURL(/vyhledavani\/\?string=vruty/), page.keyboard.press('Enter')]);
+      await ctx.close();
+    } finally { indexFail = false; }
+  },
+  async 'mobil: panel v šířce obrazovky, dost velké cíle dotyku'(b, dev) {
+    if (!dev.isMobile && !(dev.viewport && dev.viewport.width < 500)) return 'jen mobil';
+    const { ctx, page, errors } = await newPage(b, dev);
+    await page.goto(BASE + '/');
+    await typeQuery(page, 'jističe');
+    const r = await page.$eval('#psearch3', p => { const b = p.getBoundingClientRect(); return [b.left, b.right, document.documentElement.clientWidth]; });
+    ok(r[0] >= 0 && r[1] <= r[2] + 1, 'panel přetéká: ' + r);
+    const hs = await page.$$eval('#psearch3 .ps-item, #psearch3 .ps-cat, #psearch3 .ps-all', a => a.map(x => x.getBoundingClientRect().height));
+    ok(hs.every(h => h >= 28), 'malé cíle dotyku: ' + hs.join(','));
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  }
+};
+
+const results = [];
+let failed = 0;
+for (const name of browsers) {
+  let browser;
+  try { browser = await pw[name].launch(); } catch (e) { results.push([name, '-', 'nespuštěno: ' + String(e.message).split('\n')[0]]); continue; }
+  const devices = { desktop: { viewport: { width: 1280, height: 800 } }, mobil: Object.assign({}, pw.devices[name === 'webkit' ? 'iPhone 13' : 'Pixel 7']) };
+  if (name === 'firefox') { delete devices.mobil.isMobile; delete devices.mobil.hasTouch; } // Firefox v Playwrightu mobilní režim nemá
+  for (const [dn, dev] of Object.entries(devices)) {
+    for (const [tn, fn] of Object.entries(TESTS)) {
+      if (only && tn.indexOf(only) < 0) continue;
+      const t = Date.now();
+      try {
+        const skip = await fn(browser, dev);
+        results.push([name + ' ' + dn, tn, skip ? 'přeskočeno (' + skip + ')' : 'OK ' + (Date.now() - t) + ' ms']);
+      } catch (e) {
+        failed++;
+        results.push([name + ' ' + dn, tn, 'CHYBA: ' + String(e.message).split('\n')[0].slice(0, 300)]);
+      }
+    }
+  }
+  await browser.close();
+}
+srv.close();
+for (const r of results) console.log(r[0].padEnd(18), r[1].padEnd(62), r[2]);
+console.log(failed ? `\n${failed} testů selhalo` : '\nvše v pořádku');
+process.exit(failed ? 1 : 0);
