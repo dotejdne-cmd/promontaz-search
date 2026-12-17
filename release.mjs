@@ -16,6 +16,11 @@ export function releaseConfig(root = ROOT) {
   if (!stable || !fs.existsSync(path.join(root, 'versions', `search-v3-${stable}.js`))) {
     throw new Error(`psearch.stable = ${stable}: chybí versions/search-v3-${stable}.js – nic nezveřejňuji`);
   }
+  // od 3.4 stabilní verze načítá modul seznamu materiálu stejné verze
+  const src = fs.readFileSync(path.join(root, 'versions', `search-v3-${stable}.js`), 'utf8');
+  if (/search-v3-material-/.test(src) && !fs.existsSync(path.join(root, 'versions', `search-v3-material-${stable}.js`))) {
+    throw new Error(`psearch.stable = ${stable}: chybí versions/search-v3-material-${stable}.js – nic nezveřejňuji`);
+  }
   return { stable };
 }
 
@@ -29,6 +34,11 @@ export function writeRelease(out, root = ROOT) {
   if (fs.existsSync(path.join(root, 'assets'))) fs.cpSync(path.join(root, 'assets'), path.join(out, 'assets'), { recursive: true });
   const versions = fs.readdirSync(path.join(root, 'versions')).filter(f => /^search-v3-\d+\.\d+\.\d+\.js$/.test(f));
   for (const f of versions) fs.copyFileSync(path.join(root, 'versions', f), path.join(out, f));
+  // modul seznamu materiálu: každá verze z versions/ + zkušební z repa (k search-v3-next.js)
+  for (const f of fs.readdirSync(path.join(root, 'versions')).filter(f => /^search-v3-material-\d+\.\d+\.\d+\.js$/.test(f))) {
+    fs.copyFileSync(path.join(root, 'versions', f), path.join(out, f));
+  }
+  if (fs.existsSync(path.join(root, 'search-v3-material.js'))) fs.copyFileSync(path.join(root, 'search-v3-material.js'), path.join(out, 'search-v3-material-next.js'));
   const channel = fs.readFileSync(path.join(root, 'channel.js'), 'utf8');
   const stableSrc = fs.readFileSync(path.join(root, 'versions', `search-v3-${stable}.js`), 'utf8');
   fs.writeFileSync(path.join(out, 'search-v3.js'), channel + '\n' + stableSrc);

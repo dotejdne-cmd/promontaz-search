@@ -263,6 +263,39 @@ add('relevance 3.3.2', [
   ['kabel 2 a 3 žíly', { none: /^$/ }],
 ]);
 
+// 3.4: výrobek před příslušenstvím (podstatné jméno názvu, přídavná jména před ním), převažující skupina kategorií
+// u obecného slova, značka ≠ název výrobku, účelové dotazy (celý dotaz → ověřený cíl s poznámkou)
+add('relevance 3.4', [
+  ['jističe', { top5: /^(?!.*[Kk]ryt)(?:Jistič |\S+ jistič )/, min: 300 }],
+  ['jistič', { top5: /^(?!.*[Kk]ryt)(?:Jistič |\S+ jistič )/ }],
+  ['šrouby', { top5: /^(?!.*PLOMB)HASPL Šroub /, min: 500 }],
+  ['šroub', { top5: /^(?!.*PLOMB)HASPL Šroub / }],
+  ['svorky', { top5: /^(?!.*(KOMPAKT|Telegrafické))(?:Svorka|\S+ svorka)/ }],
+  ['silikon transparentní', { top3: /[Ss]ilikon.* transparentní$/, top: /^(?!.*akryl)/ }],
+  ['chemické', { top3: /[Cc]hemick/, top: /[Cc]hemická kotva/ }],
+  ['šroubové', { top: /Šroubové hřebíky/ }],
+  ['pistole na pěnu', { top3: /[Pp]istole na (PU|PUR) pěny/ }],
+  ['montážní pěna', { top: /Montážní pěna/ }],
+  ['silikon do koupelny', { all: /Sanitární.*silikon/i, min: 5 }],
+  ['silikon do sprchy', { all: /Sanitární.*silikon/i, min: 5 }],
+  ['koupelnový silikon', { all: /Sanitární.*silikon/i, min: 5 }],
+  ['vruty do pergoly', { top10: /Vrut konstrukční/ }],
+  ['pěna na montáž oken', { top5: /[Mm]ontážní pěna/ }],
+  ['kabel do země', { all: /CYKY/, min: 5 }],
+  ['montáž sádrokartonu', { top10: /s[aá]drokarton|SDK/i }],
+  ['izolace střechy', { all: /hydroizolace/i }],
+  ['voděodolná zásuvka', { top10: /IP[ -]?(44|54|55|65|66|67)/i, min: 20 }], // krytí může být jen v parametrech (WS 101: ip44)
+  ['zásuvka voděodolná', { same: 'voděodolná zásuvka' }],
+  ['elektroinstalační čokoláda', { all: /[Ss]vorkovnice lámací/, min: 3 }],
+  ['čokoláda', { top3: /[Ss]vorkovnice lámací/ }],
+  ['jistic 3f b16', { all: /3P/, min: 1 }],
+  ['jistic 1f b16', { all: /1P/, min: 1 }],
+  // co se měnit nesmí: přesné kódy, rozměry a značky
+  ['oez', { top3: /^OEZ/ }],
+  ['vrut 6x120', { all: /6,0x120|6x120/ }],
+  ['silikon 310 ml', { all: /310 ?ml/i }],
+]);
+
 add('kódy', [
   // označení výrobce s více pomlčkami / tečkami: z názvu produktu zkopírovaný kód musí produkt najít (audit 12/2026)
   ['ekc-3-36', { top: /EKC-3-36/, max: 1 }],

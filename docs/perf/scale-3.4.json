@@ -1,0 +1,49 @@
+{
+ "pozn": "node --expose-gc tools/scale.mjs --n N (každá velikost v samostatném procesu), syntetický katalog z kopií skutečných produktů, 17. 12. 2026",
+ "rows": [
+  {
+   "produktu": 16000,
+   "indexMB": 3.6,
+   "gzipMB": 0.65,
+   "parse_ms": 6,
+   "sestaveni_ms": 389,
+   "halda_MB": 66,
+   "dotaz_prumer_ms": 1.13,
+   "dotaz_p95_ms": 4.8,
+   "dotaz_max_ms": 20.3
+  },
+  {
+   "produktu": 25000,
+   "indexMB": 5.7,
+   "gzipMB": 0.99,
+   "parse_ms": 11,
+   "sestaveni_ms": 579,
+   "halda_MB": 97,
+   "dotaz_prumer_ms": 1.46,
+   "dotaz_p95_ms": 6.3,
+   "dotaz_max_ms": 23.9
+  },
+  {
+   "produktu": 50000,
+   "indexMB": 11.5,
+   "gzipMB": 2.04,
+   "parse_ms": 39,
+   "sestaveni_ms": 1115,
+   "halda_MB": 176,
+   "dotaz_prumer_ms": 2.72,
+   "dotaz_p95_ms": 12.3,
+   "dotaz_max_ms": 49.9
+  },
+  {
+   "produktu": 100000,
+   "indexMB": 23.1,
+   "gzipMB": 4.07,
+   "parse_ms": 77,
+   "sestaveni_ms": 2408,
+   "halda_MB": 324,
+   "dotaz_prumer_ms": 5.62,
+   "dotaz_p95_ms": 25.3,
+   "dotaz_max_ms": 93.5
+  }
+ ]
+}

@@ -40,7 +40,7 @@ Chyby v 11–12/2026 (Actions): feed vracel **HTTP 403 „Access temporarily blo
 - `status.json` na webu: stav, počet produktů (z feedu / převzatých), čas sestavení. Poslední krok workflow selže, je-li index starší než 3 dny (`tools/check-status.mjs`) – GitHub pošle e-mail.
 
 ## Měření v GA4
-Události `naseptavac_hledani` (search_term, pocet_vysledku; od 3.3 i `oprava` = opravený překlep `shlelly>shelly`), `naseptavac_klik` (search_term, pozice, produkt), `naseptavac_vse` (rozbalení všech výsledků) a `naseptavac_nic` (dotazy bez výsledku).
+Události `naseptavac_hledani` (search_term, pocet_vysledku; od 3.3 i `oprava` = opravený překlep `shlelly>shelly`), `naseptavac_klik` (search_term, pozice, produkt), `naseptavac_vse` (rozbalení všech výsledků) a `naseptavac_nic` (dotazy bez výsledku). Od 3.4 i `naseptavac_kategorie`, `naseptavac_historie`, `naseptavac_filtr`, `seznam_materialu` a parametr `ucel`; e-mail a telefon v dotazu se nahradí (`[email]`, `[tel]`). Přehled a návod: `docs/ROZVOJ-3.4.md`, kap. 6.
 
 ### Slovník z reálných dotazů
 `node tools/ga4-navrhy.mjs export.csv > navrhy.md` – export z GA4 (Prozkoumat → volný formát: Název události × search_term, příp. chybi, oprava; Počet událostí). Vypíše dotazy, které pořád nic nenajdou, s nejbližšími slovy katalogu; dotazy, které dnes už něco najdou (ověřit); nejčastější opravy překlepů; časté dotazy bez kliknutí. **Nic nemění** – synonymum přidá člověk do `CONFIG.synonyms` v `search-v3.js` a do `test/dotazy.mjs` přidá dotaz s očekáváním. Pravidla: jen technicky rovnocenné výrazy (slang → odborný název); nikdy nepárovat odlišné výrobky (jistič ≠ proudový chránič, chránička ≠ chránič, bezkontaktní ≠ dvoupólová zkoušečka, Shelly 1 ≠ Shelly 1PM, akumulátor ≠ aku nářadí); čísla, kódy, normy a modely se nikdy neopravují ani nedoplňují. Výraz, jehož význam není jistý (např. „vadaska“), se nepřidává.
@@ -119,3 +119,14 @@ Ověřeno nad živým indexem z 16. 12. 2026 (po opravách sanitárních silikon
 - **značení žil** (jen když původní dotaz nic nenajde): `4G1,5` ↔ `4Gx1,5`; `3Cx2,5`/`3Jx2,5`/`3Dx2,5` → `3x2,5` + písmeno (CYKY-J 3x2,5 (C)); `J-Y(ST)Y` → `J-Y/ST/Y`; slang `jysty` (nebylo opravováno na JYTY).
 - opravená chyba 3.3.1: `slp-275 v/4` (jednotka „v“ před lomítkem) nic nenašlo.
 - Rollback: `psearch.stable` = `3.3.1` (nebo `3.3.0`) a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
+
+## 3.4.0 (12/2026) – worker, relevance, kategorie, historie, seznam materiálu
+Podrobně (měření, škálování, náklady, analytika, rollback): **`docs/ROZVOJ-3.4.md`**.
+- **výkon**: index se zpracovává a prohledává ve Web Workeru – dlouhé úlohy hlavního vlákna po kliknutí do vyhledávání 1,4–2,5 s → 0 ms (změřeno, `tools/perf-ui.mjs`); záloha bez workeru jako dřív.
+- **relevance**: výrobek před příslušenstvím (jističe → Jistič…, šrouby → Šroub…), účelové dotazy (silikon do koupelny, kabel do země, vruty do pergoly, voděodolná zásuvka, čokoláda…), `jistič 3f b16` → 3p.
+- **kategorie** k výsledkům jen z adres ověřených v menu e-shopu (`MENU_URL`, výchozí titulní stránka; `index.json → catUrl, grpUrl`).
+- **historie** hledání a prohlížených produktů jen v prohlížeči a jen se souhlasem „personalizace“; **filtry** Skladem / Výrobce na /vyhledavani/; **ARIA** combobox.
+- **seznam materiálu** (`search-v3-material.js`, načte se až po otevření; `#seznam-materialu`, vložení víceřádkového textu): dohledání položek, výběr, jednotky, kopírování a předání do formuláře nacenění. Do košíku nic nepřidává.
+- **kvalita dat**: `quality.json` a `status.json → kvalita` (diagnostika, zveřejnění neblokuje).
+- **testy**: `node --test test/*.test.mjs`; prohlížečové `node tools/e2e.mjs --browsers chromium,firefox,webkit` (v Actions); škálování `node --expose-gc tools/scale.mjs`.
+- Rollback: `psearch.stable` = `3.3.2` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
