@@ -1,0 +1,420 @@
+# Poptávka na trhu: průměrný měsíční počet hledání v Google (CZ, čeština), Google Ads Keyword Planner.
+# Období 12/2025–11/2026, staženo 2026-12-17 (účet Promontaz, nástroj „Nápady na klíčová slova“, jen čtení).
+# Výchozí slova: druhy zboží z hlavních kategorií e-shopu (vruty, šrouby, hmoždinky, kabely, jističe, svorky,
+# silikony, lepidla, pěny, OSB, palubky, rozvaděče, omítky, hranoly…) a běžné rozměry (cyky 3x2,5, osb 18mm, wago 221…).
+# Vyřazeno: dotazy se jménem konkurence (Hornbach, OBI, Bauhaus, sroubyonline), na zboží mimo sortiment
+# (startovací kabely, iPhone, auto…) a „malta“ (převažuje stát Malta). Rozměr „3x2 5“ zapsán jako „3x2,5“.
+# Po kontrole shod vyřazeno i: ethernetový kabel (našel kabely HDMI), sádrokarton, sádrokarton cena, vruty do sádrokartonu,
+# podlahové palubky, lepidlo na gumu (desky, vruty a palubky toho druhu nevedeme – shoda by mířila na jiné zboží).
+# Formát: hledání/měsíc <TAB> dotaz. Build (build-pop.mjs) najde produkty, které dotaz vyhledávač dnes ukáže
+# mezi hlavními výsledky, a rozdělí mezi ně hledanost. Dotaz bez shody v katalogu se ignoruje.
+# Obnova: viz docs/RAZENI.md.
+12100	osb desky
+5400	palubky
+5400	prodlužovací kabel
+5400	wago svorky
+5400	zásuvka
+4400	betonová stěrka
+4400	chemická kotva
+4400	cyky 3x2,5
+4400	osb deska
+3600	hmoždinky do sádrokartonu
+3600	kvh hranoly
+2900	proudový chránič
+2900	stahovací pásky
+2400	cyky 3x1,5
+2400	hydroizolace
+2400	matice
+2400	montážní pěna
+2400	optický kabel
+2400	penetrace
+2400	sadrokarton deska
+2400	samonivelační stěrka
+2400	silikon
+2400	vruty do dřeva
+2400	vypinac
+2400	zemní vruty
+1900	izolace pěnou
+1900	jádrová omítka
+1900	koaxiální kabel
+1900	lepidlo
+1900	lepidlo na dřevo
+1900	lepidlo na polystyren
+1900	přepěťová ochrana
+1900	rozvaděč
+1900	tmel na dřevo
+1900	venkovni zasuvka
+1600	abb vypínače
+1600	chemopren
+1600	hmoždinky do polystyrenu
+1600	kabel cyky 3x2,5
+1600	lepidlo na plasty
+1600	lišta na kabely
+1600	odstraňovač silikonu
+1600	osb desky 18mm
+1600	polyuretanový tmel
+1600	sanační omítka
+1600	stěrka na zeď
+1600	stříkaná pěna
+1600	tango zásuvka
+1600	tmel
+1600	zemní vrut
+1600	zásuvka tango
+1600	šrouby
+1600	šrouby a matice
+1300	abb zasuvky
+1300	akrylový tmel
+1300	beton v pytli
+1300	betonová stěrka do koupelny
+1300	cyky 5x6
+1300	detektor kabelů ve zdi
+1300	distanční podložky
+1300	dvojzásuvka
+1300	elektroměrový rozvaděč
+1300	gumová podložka
+1300	hmoždinka do sádrokartonu
+1300	hmoždinky
+1300	jistič
+1300	nýtovací matice
+1300	omítka
+1300	osb desky 22mm
+1300	podlozka
+1300	prodlužovací kabel 50m
+1300	profily na sádrokarton
+1300	pur pěna
+1300	schodišťový vypínač
+1300	stěrka
+1300	stěrka na podlahu
+1300	sádrová omítka
+1300	tekutá lepenka
+1300	vteřinové lepidlo
+1300	vypínače
+1300	vypínače a zásuvky
+1300	wago 221
+1300	wago svorka
+1000	cyky 4x10
+1000	cyky 5x2,5
+1000	cyky-j 3x2,5
+1000	dekorativní stěrka
+1000	detektor kabelů
+1000	elektroinstalační krabice
+1000	flexibilní lepidlo
+1000	hmoždinky do dutých cihel
+1000	hmoždinky do ytongu
+1000	smršťovací bužírka
+1000	stavební rozvaděč
+1000	svorky
+1000	síťový kabel
+1000	vypinace na svetla
+1000	zásuvky a vypínače
+1000	závitová tyč
+1000	úhelník
+880	bsh hranoly
+880	cyky 5x4
+880	datový kabel
+880	epoxidové lepidlo
+880	fischer hmoždinky
+880	jistič 16a
+880	kotvy do betonu
+880	lepidlo na dlažbu
+880	lepidlo na perlinku
+880	lepidlo na sklo
+880	lepidlo na tapety
+880	lepidlo ve spreji
+880	lista na kabel
+880	loupačka kabelů
+880	nízkoexpanzní pěna
+880	nýty
+880	palubky cena
+880	prodlužovačka
+880	retro vypínače
+880	sdk desky
+880	stěrka do koupelny
+880	sádrokartonová deska
+880	vruty
+880	vypínače schneider
+880	zásuvka s vypínačem
+720	bitumenový tmel
+720	chytre vypinace
+720	cyky-j 3x1,5
+720	hmoždinka do polystyrenu
+720	hmoždinky do betonu
+720	hranol 100x100
+720	hranoly
+720	izolace pur pěnou
+720	jističe
+720	kabely
+720	keramické vypínače
+720	lepidlo na obklady
+720	napájecí kabel
+720	natloukací hmoždinky
+720	odizolovač kabelů
+720	osb desky cena
+720	polyuretanové lepidlo
+720	prodlužovací kabel 20m
+720	sanitární silikon
+720	tekutá hydroizolace
+720	tesařský úhelník
+720	usb zásuvka
+720	vratový šroub
+720	vruty do země
+720	zásuvka s usb
+720	šrouby do betonu
+720	šrouby do sádrokartonu
+590	bezdrátový vypínač
+590	chemická kotva do betonu
+590	cyky
+590	cyky 5x10
+590	dřevěné hranoly
+590	epoxidová stěrka
+590	fasádní omítka
+590	izolace střechy
+590	izolační páska
+590	kabel cyky 3x1,5
+590	kvh hranol
+590	osb deska 18x1250x2500
+590	osb deska cena
+590	palubky 19mm
+590	podložky
+590	revizní dvířka do sádrokartonu
+590	rozvodnice
+590	samořezné šrouby do železa
+590	stříkaná pur pěna
+590	vypínače abb
+590	zapojení proudového chrániče
+480	betonová stěrka na podlahu
+480	hydroizolace základů
+480	hřebíky
+480	mirelon 3mm
+480	obkladové palubky
+480	polyuretanová pěna
+480	prodlužovací kabel 10m
+480	prodlužovací kabel 30m
+480	prodlužovací kabel 5m
+480	proudový chránič do zásuvky
+480	přepěťová ochrana do zásuvky
+480	stavební řezivo
+480	strojní omítky
+480	usb prodlužovací kabel
+480	vrut do dřeva
+480	vymezovací podložky
+480	výklopná zásuvka
+480	řezný kotouč
+390	3x2,5 cyky
+390	anténní kabel
+390	betonová stěrka na zeď
+390	hadicové spony
+390	hřebíky do hřebíkovačky
+390	lepidlo na vinyl
+390	lukopren
+390	modřínové palubky
+390	montážní lepidlo
+390	nerezové vruty
+390	nerezové vruty do dřeva
+390	osb 18mm
+390	podlozka pod vinyl
+390	prodlužovací kabel 1m
+390	pur pěna izolace
+390	spojovací úhelník
+390	tesařské vruty
+390	tmel na parkety
+390	venkovní prodlužovací kabel
+390	vnitřní štuk cena za m2
+390	zasuvka do desky
+390	zásuvka do pracovní desky
+390	zásuvka s časovačem
+320	betonové stěrky
+320	chránička
+320	impregnace dřeva
+320	konstrukční vruty
+320	lepidlo na hliník
+320	nejlevnější palubky
+320	nerezové šrouby
+320	nýtovací matice m6
+320	osb desky 12mm
+320	palubky obkladové
+320	plastové palubky venkovní
+320	podložka pod plovoucí podlahu
+320	podložka pod vinylovou podlahu
+320	podložka pod vinylové podlahy
+320	prodlužovací kabel na bubnu
+320	pryžová podložka
+320	samořezné šrouby
+320	silikon na formy
+320	silikony
+320	srubové palubky
+320	sádrokartonové profily
+320	trhací nýty
+320	vratové šrouby
+320	vrták sds plus
+320	vypínače legrand
+320	výsuvná zásuvka
+320	wago 221 413
+320	wago 2273
+320	závitová tyč m10
+320	závitová tyč m12
+320	závitová tyč m8
+260	dřevěné palubky
+260	fasádní palubky
+260	kabel cyky
+260	konstrukční vrut
+260	matice m10
+260	montáž sádrokartonu
+260	nýtovací matice m8
+260	osb 3
+260	plastové podložky
+260	prodlužovací kabel s vypínačem
+260	sonoff vypínač
+260	sádrové omítky
+260	transparentní silikon
+260	vruty do betonu
+260	závitová tyč m16
+210	chemické kotvy
+210	dotykový vypínač
+210	jistič b16
+210	lepidlo na parkety
+210	lepidlo na plexisklo
+210	osb 25mm
+210	palubky levně
+210	prodlužovací kabel s přepěťovou ochranou
+210	vruty do dřeva torx
+210	wago 221 412
+210	zásuvka 12v
+170	betonová stěrka do kuchyně
+170	konstrukční vruty do dřeva
+170	krabice pod omítku
+170	osb desky 15mm
+170	porcelánové vypínače
+170	rapi tec
+170	rohová zásuvka
+170	sanitární silikon bílý
+170	silikon transparentní
+170	smart vypinac
+170	solární kabel
+170	solární kabel 6mm
+170	talířová hmoždinka
+170	truhlářský úhelník
+170	zahradní zásuvka
+170	zemní vruty na plot
+170	zemní vruty pro dřevostavby
+170	závitová tyč m20
+140	bity torx
+140	dotykové vypínače
+140	kabelová vývodka
+140	kolové šrouby
+140	konstrukční vruty do dřeva torx
+140	mirelon 2mm
+140	odizolování kabelů
+140	osb 22
+140	palubky cena za m2
+140	podložky pod terasová prkna
+140	prodlužovací kabel 50m venkovní
+140	prodlužovací kabel na bubnu 50m
+140	saunové palubky
+140	silikon bily
+140	vrut s talířovou hlavou
+140	výklopná zásuvka do kuchyně
+140	wago 221 415
+140	úhelníky
+110	elektroinstalační trubka
+110	gumové terče pod dlažbu
+110	kombivrut
+110	pistolová pěna
+110	podložka pod podlahu
+110	podložka pod vinyl click
+110	retro vypinace a zásuvky
+110	stříkaná izolace ve spreji cena
+110	talířové hmoždinky
+110	terasové vruty
+110	šrouby do plastu
+90	distanční terasové podložky
+90	hašpl vruty
+90	hřebíky do dřeva
+90	osb 15
+90	solární kabel 6mm2
+90	srouby do dreva
+90	strojní omítky cena
+90	zateplení pur pěnou
+70	2273 202 wago
+70	bílý silikon do koupelny
+70	gumové podložky na podlahu
+70	jistič b10
+70	kvh hranoly cena
+70	magnetický úhelník
+70	ochranná podložka na podlahu
+70	rozvodnice nástěnná
+70	sanitární silikon transparentní
+70	terasové podložky
+70	terasové vruty nerez
+70	terasový vrut
+70	vodič cya
+70	wago 221 500
+70	wago 2273 202
+70	wago 2273 203
+70	wago 2273203
+70	zemní vruty krinner
+70	úhelník s prolisem
+50	221 412
+50	221 413
+50	hřebíky do hřebíkovačky 90mm
+50	jistič 16a 3f
+50	jistič c16
+50	jističochránič 3f
+50	mirelon pod vinyl
+50	osb 10mm
+50	osb 30mm
+50	proudový chránič s jističem 16a 3f
+50	solární kabel 4mm2
+50	vrut 4x40
+50	vrut 5x50
+50	wago 5
+40	221 2411
+40	3f jistič
+40	neutrální silikon transparentní
+40	osb3 15mm
+40	pruhledny silikon
+40	vidlice 400v
+40	vrut 5x60
+40	wago 221 612
+40	welaik vypínače
+30	221 415
+30	2273 202
+30	2273 203
+30	bily silikon
+30	den braven sanitární silikon
+30	jistič 20a 3f
+30	jistič 3f 16a
+30	kabel 3x2,5 50m
+30	průmyslová zásuvka
+30	silikon neutrální
+30	silikon pruhledny
+30	terasové vruty 5x60
+30	tesařský vrut 8x200
+30	univerzální silikon transparentní
+30	vrut 4x50
+30	vrut 6x100
+30	vrut 6x120
+30	vrut 8x200
+30	wago 2273 204
+20	3f jistič 16a
+20	elektroměrový rozvaděč pro fotovoltaiku
+20	elektroměrový rozvaděč pro fotovoltaiku čez
+20	jistič 3f 25a
+20	jistič b10 1
+20	nerezový vrut 5x60
+20	osb 3 12mm
+20	osb3 18mm
+20	pl7 b10 1
+20	podložka pod vinylovou podlahu 5mm
+20	sadrokarton deska cena
+20	sanitární silikon den braven
+20	silikon sanitární bílý
+20	transparentni silikon barva
+20	vrut 4x40 torx
+20	vruty 4x40
+20	vruty 4x50
+20	vruty 5x50
+20	vruty 5x60
+20	vruty do dřeva 4x50
+20	wago 221 615
+20	zemni vrut s patkou

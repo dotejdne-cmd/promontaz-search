@@ -18,12 +18,15 @@
    3.4.2: seznam materiálu otevřený přímo na stránce nacenění vloží seznam do formuláře na téže stránce (dřív se
    jen změnil #hash a zpráva zůstala prázdná); ručně psaný text a vyplněná pole zůstávají; na stránce nacenění
    viditelný odkaz „Vyhledat celý seznam materiálu“. Zveřejněné skripty jsou minifikované (release.mjs).
-   Události analytiky jdou se send_to do GA4 jako události Shoptetu (dřív bez send_to jen do Google Ads). */
+   Události analytiky jdou se send_to do GA4 jako události Shoptetu (dřív bez send_to jen do Google Ads).
+   3.4.3: obchodní řazení – obecný dotaz (vruty, šrouby…) ukáže různé druhy a kategorie mezi podobně relevantními
+   výsledky, popularita z indexu (poptávka na trhu + hrubá prodejnost, build-pop.mjs) rozhoduje jen mezi stejně
+   relevantními; v prázdném poli „Často hledané“. Přesná shoda má vždy přednost. Viz docs/RAZENI.md. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.4.2';
+  var VERSION = '3.4.3';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -48,6 +51,10 @@
     history: true,
     historyMax: 6,                         // počet dotazů a produktů
     historyDays: 60,                       // starší záznamy se zahodí
+    // Často hledané dotazy po kliknutí do prázdného pole (z indexu: poptávka na trhu + naše prodejnost, build-pop.mjs).
+    // Počet nabídnutých dotazů; s vlastní historií méně (popularWithHistory). 0 = vypnuto.
+    popular: 6,
+    popularWithHistory: 4,
     // Seznam materiálu (B2B): vložení více položek najednou (search-v3-material.js, načte se až po otevření).
     // Otevře ho: vložení víceřádkového textu do pole, odkaz #seznam-materialu, prvek s atributem
     // data-psearch-material, položka v panelu po kliknutí do prázdného pole. false = vypnuto.
@@ -882,14 +889,82 @@
         if (qwords) s += (qwords === 1 ? HEAD_BONUS : HEAD_BONUS_MULTI) * headHit(id, qset);
         if (!qset.sada && !qset.sady && !qset.set && /^(sada|sady|set)$/.test(headWords(id).first)) s -= SET_PENALTY; // sada vrutů není vrut
         if (it[7]) s += STOCK_BONUS;                                         // skladem – jen při podobné relevanci
+        var r = s;                                                           // shoda bez délky názvu (pro rozmanitost)
         s += 0.3 / (1 + nm.length / 40);
-        return { id: id, s: s };
-      }).sort(function (x, y) { return y.s - x.s || x.id - y.id; });
+        return { id: id, s: s, r: r };
+      }).sort(function (x, y) { return y.s - x.s || popOf(y.id) - popOf(x.id) || x.id - y.id; }); // shoda: dřív populárnější
+      // Obecný dotaz (jedno známé slovo bez čísel a kódů – stejně jako záměr výše: „vruty“, „silikony“, „jističe“):
+      // místo záplavy variant jednoho druhu různé druhy a kategorie, mezi rovnocennými napřed ty, které trh hledá
+      // a zákazníci kupují. Konkrétní dotaz (víc slov, rozměr, kód, EAN, model, značka) zůstává čistě podle relevance.
+      if (intent) scored = diversify(scored);
       var seenT = {};
       terms = words.concat(words.map(stem), terms).filter(function (t) { if (seenT[t]) return false; seenT[t] = 1; return true; });
       return result(scored, limit, terms, { corrected: corrected });
     }
     var HEAD_BONUS = 2.5, HEAD_BONUS_MULTI = 0.5, STOCK_BONUS = 0.6, SET_PENALTY = 1.5, CAT_INTENT = 1, headCache = new Map();
+    // Popularita (3.4.3): 0–99 na pozici 12 indexu (build-pop.mjs: poptávka na trhu + vlastní prodejnost, log. stupnice).
+    // Konkrétní dotaz: rozhoduje jen při úplně stejném skóre (přesná shoda, rozměr ani kód se nikdy nepřeskočí).
+    // Obecný dotaz: POP_DIV (nejvýš 99 × 0,0075 ≈ 0,74) při výběru pořadí v pásmu stejně relevantních (diversify).
+    var POP_DIV = 0.0075;
+    // Rozmanitost obecného dotazu: přeuspořádají se jen výsledky do DIV_TIER bodů od nejlepšího; každý další produkt
+    // téže rodiny −DIV_FAM, téže kategorie jednou −DIV_CAT (hlavní kategorie se tak neodsune pod méně relevantní
+    // okrajové – „jističe“ → Jističe, ne staré „SEZ jistic“). Zbytek beze změny.
+    var DIV_TIER = 0.45, DIV_FAM = 0.6, DIV_CAT = 0.35, DIV_MAX = 60, famCache = new Map();
+    function popOf(id) { var p = +items[id][12]; return p > 0 ? Math.min(p, 99) : 0; }
+    // Rodina: stejný druh od stejného výrobce bez rozměrů, barvy a balení („Vrut konstrukční 6,0x80…“ = „… 5,0x70…“,
+    // „Sanitární silikon 280 ml … bílá“ = „… šedá“): název do prvního slova s číslicí, bez výrobce a barev, max. 4 slova.
+    // Je-li před rozměrem jen jedno slovo („Palubky 19/121/4000 A/B klasik smrk“, „OSB 2500/625/12 PD4“), doplní se slovy za ním.
+    var FAM_COLOR = /^(?:bil[aeyi]?|cern[aeyi]?|sed[aeyi]?|hned[aeyi]|bezov|krem|slonov|kost|antracit|stribrn|zlat[aeyi]|cerven|modr[aeyi]|zelen|zlut|oranz|fialov|ruzov|transparent|pruhledn|matn|leskl|ledov|sampan|mechov|grafit|bronz|cihlov|tmav|svetl)/;
+    function famOf(id) {
+      var f = famCache.get(id);
+      if (f !== undefined) return f;
+      var it = items[id], mt = {}, out = [], more = [], ws = names[id].split(/[^a-z0-9]+/), cut = false;
+      (norm(data.manus ? data.manus[it[4]] || '' : '').match(/[a-z0-9]+/g) || []).forEach(function (w) { mt[w] = 1; });
+      for (var k = 0; k < ws.length; k++) {
+        var w = ws[k];
+        if (HAS_DIGIT.test(w)) { if (out.length) cut = true; continue; }    // rozměr / model: tady končí název druhu
+        if (w.length < 2 || mt[w] || FAM_COLOR.test(w)) continue;
+        (cut ? more : out).push(w);
+      }
+      if (out.length < 2) out = out.concat(more);
+      f = it[4] + ':' + out.slice(0, 4).join(' ');
+      famCache.set(id, f);
+      return f;
+    }
+    // Pásmo = výsledky se stejnou shodou jako nejlepší (r bez délky názvu a popularity; rozdíl < DIV_TIER: slovo
+    // na začátku názvu 0,5, skladem 0,6, hlava názvu 2,5 pásmo dělí). Postupný výběr (jako MMR): na každé místo
+    // produkt s nejvyšším skóre + popularitou − postih za už vybrané z téže rodiny (za každý) a kategorie (jednou).
+    // Prvních DIV_MAX míst (= „Zobrazit všechny“), zbytek pásma podle skóre a popularity, pak ostatní beze změny.
+    function diversify(scored) {
+      var topR = -Infinity, tier = [], rest = [];
+      scored.forEach(function (x) { if (x.r > topR) topR = x.r; });
+      scored.forEach(function (x) { (x.r >= topR - DIV_TIER ? tier : rest).push(x); });
+      var k = tier.length;
+      if (k < 3) return scored;
+      tier = tier.map(function (x) { return { id: x.id, s: x.s, b: x.s + POP_DIV * popOf(x.id) }; });
+      tier.sort(function (x, y) { return y.b - x.b || x.id - y.id; });
+      // skupiny rodina × kategorie, uvnitř podle b; kandidátem je vždy jen první nevybraný ze skupiny
+      var groups = [], gix = new Map();
+      tier.forEach(function (x) {
+        var f = famOf(x.id), c = items[x.id][6], key = f + '|' + c, g = gix.get(key);
+        if (!g) { gix.set(key, g = { f: f, c: c, list: [], at: 0 }); groups.push(g); }
+        g.list.push(x);
+      });
+      var nf = new Map(), nc = new Map(), out = [], picked = new Set(), n = Math.min(k, DIV_MAX);
+      while (out.length < n) {
+        var best = null, bd = -Infinity;
+        for (var j = 0; j < groups.length; j++) {
+          var g = groups[j];
+          if (g.at >= g.list.length) continue;
+          var x = g.list[g.at], d = x.b - DIV_FAM * (nf.get(g.f) || 0) - (nc.get(g.c) ? DIV_CAT : 0);
+          if (d > bd || (d === bd && (x.b > best.x.b || (x.b === best.x.b && x.id < best.x.id)))) { bd = d; best = { g: g, x: x }; }
+        }
+        best.g.at++; out.push(best.x); picked.add(best.x.id);
+        nf.set(best.g.f, (nf.get(best.g.f) || 0) + 1); nc.set(best.g.c, (nc.get(best.g.c) || 0) + 1);
+      }
+      tier.forEach(function (x) { if (!picked.has(x.id)) out.push(x); });
+      return out.map(function (x) { return { id: x.id, s: x.s }; }).concat(rest);
+    }
     // přídavné jméno (podle původního tvaru s diakritikou): Montážní, Sanitární, Natloukací, Vratový, Okenní…
     // ne podstatná jména na -í/-é: těsnění, příslušenství, napětí, relé, kování
     var ADJ = /(?:[ýáé]|í)$/, NOT_ADJ = /(?:[eě]ní|ání|ství|ctví|tí|čí|ří|[ií]sní|íní)$|^rel[eé]$/;
@@ -1026,7 +1101,9 @@
       }
       return r;
     }
-    return { search: searchFB, size: items.length, vocabSize: vocab.length };
+    // často hledané dotazy z indexu (build-pop.mjs) – jen krátké texty, nic jiného se z nich nečte
+    var popular = (Array.isArray(data.popular) ? data.popular : []).filter(function (q) { return typeof q === 'string' && q.length > 1 && q.length <= 40; }).slice(0, 8);
+    return { search: searchFB, size: items.length, vocabSize: vocab.length, popular: popular };
   }
 
   if (typeof window === 'undefined') {
@@ -1077,6 +1154,7 @@
     '#psearch3 .ps-cl,#psearch-page .ps-cl{color:#6b7177;font-size:12px;margin-right:2px}' +
     '#psearch3 .ps-cat,#psearch-page .ps-cat{display:inline-block;padding:5px 10px;border:1px solid #d9dce0;border-radius:14px;font-size:13px;line-height:1.3;color:#23272b;background:#fff;text-decoration:none}' +
     '#psearch3 .ps-cat.on,#psearch3 .ps-cat:hover,#psearch-page .ps-cat:hover{border-color:' + A + ';background:#fff6ec}' +
+    '#psearch3 button.ps-cat{font-family:inherit;cursor:pointer}' +
     '#psearch3 .ps-h{padding:10px 12px 4px;color:#6b7177;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}' +
     '#psearch3 .ps-hrow{display:flex;align-items:stretch}' +
     '#psearch3 .ps-hrow .ps-all{border-top:0;background:#fff;font-weight:400;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:9px 12px}' +
@@ -1142,7 +1220,7 @@
   function mainEngine() {
     return fetchIndex(INDEX_URL).then(function (d) {
       var e = createEngine(d, CONFIG);
-      return { ask: function (q, limit, noRest, filter) { return Promise.resolve(e.search(q, limit, noRest, filter)); }, size: e.size, mode: 'main' };
+      return { ask: function (q, limit, noRest, filter) { return Promise.resolve(e.search(q, limit, noRest, filter)); }, size: e.size, popular: e.popular, mode: 'main' };
     });
   }
   // kód workeru: stejný soubor jako tento skript + tato funkce (předá se jako text)
@@ -1156,7 +1234,7 @@
           return r.json();
         }).then(function (d) {
           eng = v3.createEngine(d, m.cfg);
-          self.postMessage({ t: 'ready', size: eng.size });
+          self.postMessage({ t: 'ready', size: eng.size, popular: eng.popular });
         }).catch(function (e) { self.postMessage({ t: 'fail', e: String(e && e.message || e) }); });
       } else if (m.t === 'q') {
         var res = null;
@@ -1193,7 +1271,7 @@
                 w.postMessage({ t: 'q', id: id, q: q, limit: limit, noRest: noRest, filter: filter || null });
               });
             },
-            size: m.size, mode: 'worker'
+            size: m.size, popular: m.popular || [], mode: 'worker'
           });
         } else if (m.t === 'fail') {
           // index se nestáhl / nezpracoval → stejná chyba by byla i v hlavním vlákně
@@ -1376,12 +1454,24 @@
     }).join('') + '</div>';
   }
   var MAT_BTN = '<button type="button" class="ps-mat" role="option" data-i="mat"><b>Seznam materiálu</b> – vložte více položek najednou (z Excelu, e-mailu)</button>';
+  // Často hledané (3.4.3): jedna řada štítků jako kategorie; bez dotazů, které už jsou v historii
+  var lastPop = [];
+  function popularHtml(max) {
+    var seen = {};
+    hist.q.forEach(function (x) { seen[norm(x[0]).trim()] = 1; });
+    lastPop = (engine && engine.popular || []).filter(function (q) { return !seen[norm(q).trim()]; }).slice(0, max || 0);
+    return lastPop.length ? '<div class="ps-cats ps-pop"><span class="ps-cl">Často hledané:</span>' + lastPop.map(function (q, i) {
+      return '<button type="button" class="ps-cat" role="option" data-i="o' + i + '">' + esc(q) + '</button>';
+    }).join('') + '</div>' : '';
+  }
   function renderHistory() {
     hist = histRead();
-    results = []; cursor = -1; restQuery = ''; lastCats = [];
+    results = []; cursor = -1; restQuery = ''; lastCats = []; lastPop = [];
     if (!hist.q.length && !hist.p.length) {
-      if (!CONFIG.material || !engine) return close();     // nabídka seznamu, jen když je vyhledávání připravené
-      panel.innerHTML = MAT_BTN;
+      if (!engine) return close();                         // nabídky, jen když je vyhledávání připravené
+      var empty = popularHtml(CONFIG.popular) + (CONFIG.material ? MAT_BTN : '');
+      if (!empty) return close();
+      panel.innerHTML = empty;
       return open();
     }
     var html = '';
@@ -1394,6 +1484,7 @@
         '<button type="button" class="ps-x" tabindex="-1" data-x="p' + i + '" aria-label="Odebrat z historie: ' + esc(x[0]) + '">×</button></div>';
     }).join('');
     html += '<button type="button" class="ps-clear" data-x="all">Vymazat historii</button>';
+    html += popularHtml(CONFIG.popularWithHistory);
     if (CONFIG.material) html += MAT_BTN;
     panel.innerHTML = html;
     open();
@@ -1630,6 +1721,12 @@
       if (!hq || !activeInput) return;
       track('naseptavac_historie', { akce: 'dotaz' });
       activeInput.value = hq[0];
+      run(activeInput);
+    } else if (i.charAt(0) === 'o') {
+      var pq = lastPop[Number(i.slice(1))];
+      if (!pq || !activeInput) return;
+      track('naseptavac_historie', { akce: 'oblibeny', search_term: pq });
+      activeInput.value = pq;
       run(activeInput);
     } else if (i.charAt(0) === 'v') {
       var hp = hist && hist.p[Number(i.slice(1))];

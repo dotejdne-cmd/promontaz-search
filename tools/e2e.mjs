@@ -12,6 +12,7 @@ import zlib from 'node:zlib';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { loadCorpus } from '../test/corpus.mjs';
+import { readPopData, popularity, applyPop } from '../build-pop.mjs';
 const require = createRequire(import.meta.url);
 const pw = require('playwright');
 const ROOT = path.dirname(new URL(import.meta.url).pathname) + '/..';
@@ -21,7 +22,10 @@ const browsers = arg('--browsers', 'chromium').split(',');
 const only = arg('--only', '');
 const dist = arg('--dist', '') && path.resolve(arg('--dist', ''));
 const entry = arg('--entry', 'search-v3-next.js');
-const idx = JSON.stringify(loadCorpus());
+// index jako po nočním sestavení: snímek katalogu + popularita a často hledané z podkladů repa (data/)
+const corpus = loadCorpus();
+{ const p = popularity(corpus, require('../search-v3.js'), readPopData(ROOT + '/data')); applyPop(corpus.items, p.levels); corpus.popular = p.popular; }
+const idx = JSON.stringify(corpus);
 const idxGz = zlib.gzipSync(idx);
 
 let indexFail = false;
@@ -482,6 +486,40 @@ const TESTS = {
       ok(!errors.length, 'chyby: ' + errors.join(' | '));
       await ctx.close();
     }
+  },
+  async 'prázdné pole: často hledané a seznam materiálu; s historií méně; klik hledá'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev, { consent: false });
+    await page.goto(BASE + '/');
+    await page.click('input[name=string]');
+    await page.waitForSelector('#psearch3 .ps-pop .ps-cat', { timeout: 30000 });
+    const chips = await page.$$eval('#psearch3 .ps-pop .ps-cat', a => a.map(x => x.textContent));
+    ok(chips.length === 6, 'často hledané: ' + chips.join(', '));
+    ok(await page.locator('#psearch3 .ps-mat').count() === 1, 'chybí nabídka seznamu materiálu');
+    const r = await page.$eval('#psearch3', p => { const b = p.getBoundingClientRect(); return [b.left, b.right, document.documentElement.clientWidth, b.height]; });
+    ok(r[0] >= 0 && r[1] <= r[2] + 1, 'panel přetéká: ' + r);
+    ok(r[3] < 260, 'prázdný panel je příliš vysoký: ' + r[3]);
+    if (dev.isMobile) {
+      const hs = await page.$$eval('#psearch3 .ps-pop .ps-cat', a => a.map(x => x.getBoundingClientRect().height));
+      ok(hs.every(h => h >= 28), 'malé cíle dotyku: ' + hs.join(','));
+    }
+    // klávesnice: šipka dolů vybere první štítek, Enter ho hledá
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !!document.querySelector('#psearch3 .ps-item'), null, { timeout: 30000 });
+    ok(await page.$eval('input[name=string]', i => i.value) === chips[0], 'štítek nevyplnil dotaz');
+    const ev = await page.evaluate(() => window.dataLayer.filter(e => e.event === 'naseptavac_historie'));
+    ok(ev.length === 1 && ev[0].akce === 'oblibeny' && ev[0].search_term === chips[0], 'analytika: ' + JSON.stringify(ev));
+    await ctx.close();
+    // s vlastní historií: nejdřív historie, často hledané nejvýš 4 a bez dotazů, které už v historii jsou
+    const h = await newPage(b, dev, { consent: true, init: `localStorage.setItem('psearch3.hist',JSON.stringify({v:1,q:[[${JSON.stringify(chips[1])},Date.now()]],p:[]}))` });
+    await h.page.goto(BASE + '/');
+    await h.page.click('input[name=string]');
+    await h.page.waitForSelector('#psearch3 .ps-pop .ps-cat', { timeout: 30000 });
+    const txt = await h.page.$eval('#psearch3', p => p.textContent);
+    const c2 = await h.page.$$eval('#psearch3 .ps-pop .ps-cat', a => a.map(x => x.textContent));
+    ok(txt.indexOf('Nedávná hledání') === 0 && c2.length === 4 && !c2.includes(chips[1]), 'historie + často hledané: ' + c2.join(', ') + ' | ' + txt.slice(0, 120));
+    ok(!errors.length && !h.errors.length, 'chyby: ' + errors.concat(h.errors).join(' | '));
+    await h.ctx.close();
   },
   async 'mobil: panel v šířce obrazovky, dost velké cíle dotyku'(b, dev) {
     if (!dev.isMobile && !(dev.viewport && dev.viewport.width < 500)) return 'jen mobil';

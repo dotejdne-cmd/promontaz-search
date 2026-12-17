@@ -33,6 +33,7 @@ import { normPack, pageUnit, refreshUnits } from './build-units.mjs';
 import { parseFeed, pageParams, paramWords, orderCode, mergeKw, fetchText, feedComplete, checkIndex, decode, BlockedError } from './build-feed.mjs';
 import { writeRelease, releaseConfig } from './release.mjs';
 import { parseMenu, categoryLinks, carryLinks, qualityReport } from './build-quality.mjs';
+import { readPopData, popularity, applyPop } from './build-pop.mjs';
 
 const require = createRequire(import.meta.url);
 const FEED = process.env.FEED_URL || 'https://www.promontaz.cz/heureka/export/products.xml';
@@ -47,6 +48,7 @@ const UNIT_MAX_AGE = Number(process.env.UNIT_MAX_AGE ?? 14);   // dní; starší
 const RETRY_DELAY = Number(process.env.RETRY_DELAY_MS ?? 20000);
 const CARRY_MAX_AGE = Number(process.env.CARRY_MAX_AGE ?? 7);   // dní: produkt převzatý z minulého indexu (stránka/sitemap nedostupná) po týdnu vypadne
 const MENU = process.env.MENU_URL ?? 'https://www.promontaz.cz/';   // titulní stránka s menu kategorií ('' = nenačítat)
+const POP_DIR = process.env.POP_DIR ?? 'data';   // podklady popularity: poptavka.tsv, prodejnost.tsv ('' = bez popularity)
 const TODAY = Math.floor(Date.now() / 864e5);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const log = (m) => console.warn(`  ${m}`);
@@ -331,6 +333,18 @@ async function build() {
     Object.assign(data, carryLinks(data, prev));
     console.warn(`Odkazy kategorií z menu nenačteny (${e.message}); z minulého indexu ${data.catUrl.filter(Boolean).length}`);
   }
+
+  // ===== 4c) popularita pro řazení (3.4.3): poptávka na trhu + hrubá prodejnost (data/*.tsv) → pozice 12, často hledané =====
+  // Výpadek (chybí soubory, chyba) zveřejnění neblokuje: index bude bez popularity a řadí se jen podle shody.
+  if (POP_DIR) try {
+    const t0 = Date.now();
+    const pop = popularity(data, require('./search-v3.js'), readPopData(POP_DIR));
+    applyPop(data.items, pop.levels);
+    if (pop.popular.length) data.popular = pop.popular;
+    const st = pop.stats;
+    console.log(`Popularita: ${st.sShodou}/${st.dotazu} dotazů poptávky se shodou, prodejnost u ${st.prodejnost} produktů, ` +
+      `rozložení ${JSON.stringify(st.rozlozeni)}; často hledané: ${pop.popular.join(', ') || '–'} (${Date.now() - t0} ms)`);
+  } catch (e) { console.warn(`Popularita nevypočtena (${e.message}); index bez ní`); }
 
   // ===== 5) pojistka: nový index musí projít kontrolou ve stabilní i zkušební verzi =====
   const { stable } = releaseConfig();

@@ -152,3 +152,15 @@ Podrobně: `docs/ROZVOJ-3.4.md` (kap. 5, 6, 8) a `docs/KVALITA-DAT.md` (soupis c
   Vypnutí: `psearch.minify: false`. Před `release.mjs` / testy: `npm ci --ignore-scripts`.
 - kontrola kvality: produkty s variantami pytel × paleta už nejsou „bez jednotky“ (`variantyBezJednotky`).
 - Rollback: `psearch.stable` = `3.4.1` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
+
+## 3.4.3 (12/2026) – obchodní řazení: rozmanitost obecných dotazů, popularita, často hledané
+Podrobně: `docs/RAZENI.md` (zdroje, výpočet, obnova podkladů, příprava na GA4 a Search Console).
+- **obecný dotaz** (jedno slovo druhu zboží: vruty, šrouby, hmoždinky, lepidla…): mezi podobně relevantními
+  výsledky různé druhy a kategorie místo 8× téhož (vruty: dřív 8× sádrokartonové, nyní terasové, konstrukční,
+  univerzální, sádrokartonové, tesařské…). Konkrétní dotaz (rozměr, typ, kód, EAN, značka) beze změny.
+- **popularita 0–99** (pozice 12 položky indexu; 0–9 beze změny pro Jardu) z poptávky na trhu (Google Ads
+  Keyword Planner, `data/poptavka.tsv`) a hrubé vlastní prodejnosti (stupeň 1–3, `data/prodejnost.tsv`);
+  rozhoduje jen mezi stejně relevantními výsledky, nikdy proti přesné shodě.
+- **prázdné pole**: řada štítků „Často hledané:“ (6, s historií 4; `CONFIG.popular`, `popularWithHistory`).
+- Rollback: `psearch.stable` = `3.4.2` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
+  Index s popularitou je zpětně kompatibilní (3.4.2 pozici 12 i `popular` ignoruje).

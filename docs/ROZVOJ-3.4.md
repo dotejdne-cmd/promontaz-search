@@ -149,7 +149,7 @@ zaznamená po 1,5 s bez psaní, jednou za dotaz. Hodnoty: max 100 znaků, e-mail
 | `naseptavac_klik` | search_term, pozice, produkt | kvalita pořadí (pozice kliknutí) |
 | `naseptavac_vse`, `naseptavac_zbytek` | search_term, pocet_vysledku / zbytek, chybi | rozbalení, širší hledání |
 | `naseptavac_kategorie` (nové) | search_term, kategorie, stranka | využití odkazů na kategorie |
-| `naseptavac_historie` (nové) | akce: dotaz / produkt / smazat_vse | využití historie |
+| `naseptavac_historie` (nové) | akce: dotaz / produkt / smazat_vse; od 3.4.3 oblibeny + search_term (štítek „Často hledané“) | využití historie a často hledaných |
 | `naseptavac_stranka`, `naseptavac_stranka_klik` | search_term, pocet_vysledku, chybi, oprava, ucel / produkt | stránka /vyhledavani/ |
 | `naseptavac_filtr` (nové) | search_term, filtr (skladem/vyrobce), hodnota | využití filtrů |
 | `seznam_materialu` (nové) | akce (otevreni, hledani, kopirovat, naceneni), radku, jiste, overit, nenalezeno | B2B: kolik seznamů, úspěšnost dohledání, kolik jde do nacenění |
