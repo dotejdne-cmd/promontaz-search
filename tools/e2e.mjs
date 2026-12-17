@@ -414,7 +414,8 @@ const TESTS = {
     ok(st.focus === 'pmq-email', 'fokus má být na prvním nevyplněném povinném poli, je: ' + st.focus);
     ok(st.top < st.vh * 0.8 && st.bottom > 0, 'formulář není v zorném poli: top=' + st.top + ' bottom=' + st.bottom + ' vh=' + st.vh);
     // formulář si koncept uloží sám (událost input) – po obnovení stránky se seznam neztratí
-    await page.waitForFunction(() => /Prosím o nacenění materiálu/.test((JSON.parse(sessionStorage.getItem('pmq_draft_v1') || '{}').message) || ''), null, { timeout: 3000 });
+    // (formulář ukládá 400 ms po události input; náš zápis konceptu může přijít dřív – čeká se na uložení formulářem)
+    await page.waitForFunction(() => { const d = JSON.parse(sessionStorage.getItem('pmq_draft_v1') || '{}'); return /Prosím o nacenění materiálu/.test(d.message || '') && d.name !== undefined; }, null, { timeout: 3000 }).catch(() => {});
     const draft = await page.evaluate(() => JSON.parse(sessionStorage.getItem('pmq_draft_v1')));
     ok(draft.name === 'Jan Zkušební' && /Termín do pátku/.test(draft.message), 'koncept: ' + JSON.stringify(draft).slice(0, 160));
     // druhé předání (upravený seznam): předchozí vložený seznam se nahradí, vlastní text zůstane jednou
