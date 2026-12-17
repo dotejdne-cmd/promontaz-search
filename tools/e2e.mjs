@@ -347,9 +347,13 @@ const TESTS = {
     const hitBtn = await page.evaluate(() => [...document.querySelectorAll('.psm-quote,.psm-copy')].map(x => { const r = x.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return x === h || x.contains(h); }));
     ok(hitBtn.length === 2 && hitBtn.every(Boolean), 'cookie lišta překrývá tlačítka dialogu: ' + hitBtn);
     await page.keyboard.press('Escape');
-    // po zavření je lišta opět nahoře (souhlas zůstává dosažitelný)
+    // fokus se vrací do pole hledání (to může panel znovu otevřít – v pořádku, je to otevřená vrstva); po zavření
+    // panelu i dialogu musí být lišta opět nahoře (souhlas zůstává dosažitelný)
+    ok(await page.evaluate(() => document.activeElement && document.activeElement.name) === 'string', 'fokus se po zavření dialogu nevrátil do pole hledání');
+    if (await page.evaluate(() => document.getElementById('psearch3').style.display === 'block')) await page.keyboard.press('Escape');
+    ok(await page.evaluate(() => document.getElementById('psearch3').style.display !== 'block'), 'panel se Escapem nezavřel');
     const barTop = await page.evaluate(() => { const r = document.querySelector('.siteCookies').getBoundingClientRect(); const h = document.elementFromPoint(r.left + 20, r.top + 10); return (h && h.closest('.siteCookies')) ? true : (h && (h.id + '.' + h.className + ' ' + (document.getElementById('psearch3') || {}).style.display + ' ' + (document.activeElement || {}).tagName)); });
-    ok(barTop === true, 'cookie lišta po zavření dialogu není nahoře: ' + barTop);
+    ok(barTop === true, 'cookie lišta po zavření panelu i dialogu není nahoře: ' + barTop);
     ok(!errors.length, 'chyby: ' + errors.join(' | '));
     await ctx.close();
   },
