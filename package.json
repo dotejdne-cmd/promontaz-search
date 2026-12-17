@@ -9,6 +9,10 @@
   },
   "psearch": {
     "stable": "3.4.1",
-    "_readme": "stable = verze z versions/ pro všechny zákazníky (search-v3.js). Rollback = předchozí verze + zveřejnit. Zkušební verze = search-v3.js z repa jako search-v3-next.js (?psearch3=next)."
+    "minifyFrom": "3.4.2",
+    "_readme": "stable = verze z versions/ pro všechny zákazníky (search-v3.js). Rollback = předchozí verze + zveřejnit. Zkušební verze = search-v3.js z repa jako search-v3-next.js (?psearch3=next). minifyFrom = od této verze se zveřejněné skripty minifikují (terser, připnutá verze, npm ci); starší verze jdou ven beze změny; minify: false = vše čitelné."
+  },
+  "devDependencies": {
+    "terser": "5.51.4"
   }
 }

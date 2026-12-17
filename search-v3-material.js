@@ -6,7 +6,7 @@
    nezaměňuje – přepočet jen tam, kde to údaje produktu jednoznačně dovolí, jinak se cena nepočítá. */
 (function () {
   'use strict';
-  var MAX_LINES = 150, MAX_LEN = 200, DRAFT_KEY = 'pmq_draft_v1', MSG_MAX = 4800;
+  var MAX_LINES = 150, MAX_LEN = 200, DRAFT_KEY = 'pmq_draft_v1', MSG_MAX = 4800, FORM_MAX = 5000, LAST_KEY = 'psearch3.matLast';
   var UNIT = {
     ks: 'ks', kus: 'ks', kusy: 'ks', kusu: 'ks', pc: 'ks', pcs: 'ks', bal: 'bal', baleni: 'bal', m: 'm', bm: 'm', metr: 'm', metru: 'm', metry: 'm',
     m2: 'm2', role: 'role', roli: 'role', rol: 'role', par: 'pár', paru: 'pár', pary: 'pár', paleta: 'paleta', palety: 'paleta', palet: 'paleta'
@@ -119,8 +119,30 @@
     return out.join('\n');
   }
 
+  // Text poptávky: seznam se vloží do zprávy, ručně psaný text zákazníka zůstane. Předchozí vložený seznam
+  // (přesně ten text, který jsme vložili minule) se nahradí novým; když ho zákazník mezitím upravil, nový se
+  // připojí – nic, co napsal, se nesmaže. Vrací null, když se do pole (maxlength) seznam nevejde.
+  function mergeMessage(cur, list, last, max) {
+    cur = typeof cur === 'string' ? cur : '';
+    max = max || FORM_MAX;
+    var base = cur, at = -1;
+    // jen celý, neupravený blok (ohraničený začátkem/koncem řádku); dopsaný text na jeho konci = úprava → připojit
+    if (last) for (var k = cur.indexOf(last); k >= 0; k = cur.indexOf(last, k + 1)) {
+      var e = k + last.length;
+      if ((k === 0 || cur.charAt(k - 1) === '\n') && (e === cur.length || cur.charAt(e) === '\n')) { at = k; break; }
+    }
+    if (at >= 0) base = cur.slice(0, at) + '\u0000' + cur.slice(at + last.length);
+    base = base.replace(/\s+$/, '');
+    var room = max - base.replace('\u0000', '').length - (base.indexOf('\u0000') < 0 && base ? 2 : 0);
+    if (room < 200) return null;
+    var text = list;
+    if (text.length > room) text = text.slice(0, room - 90).replace(/\n[^\n]*$/, '') + '\n… (seznam zkrácen – celý seznam vložte jako přílohu nebo do zprávy)';
+    var out = base.indexOf('\u0000') >= 0 ? base.replace('\u0000', text) : (base ? base + '\n\n' + text : text);
+    return { message: out, inserted: text };
+  }
+
   if (typeof window === 'undefined') {
-    module.exports = { parseList: parseList, convert: convert, classify: classify, buildText: buildText, parsePack: parsePack };
+    module.exports = { parseList: parseList, convert: convert, classify: classify, buildText: buildText, parsePack: parsePack, mergeMessage: mergeMessage };
     return;
   }
 
@@ -197,12 +219,15 @@
     if (text) { lastText = text; return run(text); }
     stepInput();
   }
-  function close() {
+  function close(target) {
     runId++;
     root.style.display = 'none';
     document.documentElement.style.overflow = '';
     document.removeEventListener('keydown', onKey, true);
-    if (opener && opener.focus) try { opener.focus(); } catch (e) {}
+    // #seznam-materialu v adrese by dialog po obnovení stránky otevřel znovu
+    if (location.hash === '#seznam-materialu') try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+    var f = target && target.focus ? target : opener;
+    if (f && f.focus) try { f.focus({ preventScroll: !!target }); } catch (e) { try { f.focus(); } catch (x) {} }
   }
   function say(t) { var s = el('.psm-sr'); if (s) s.textContent = t; }
   // překreslení odstranilo zaměřený prvek (Vyhledat, Odebrat…) → fokus zpět do dialogu, ne na stránku
@@ -402,20 +427,63 @@
   }
   // Předání do formuláře nacenění: koncept formuláře (sessionStorage pmq_draft_v1, stejný mechanismus, jaký
   // formulář používá sám) – vyplní se text poptávky, ostatní údaje zůstanou. Odesílá až zákazník.
+  function readDraft() {
+    var d = null;
+    try { d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { d = null; }
+    return d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+  }
+  function lastList() { try { return sessionStorage.getItem(LAST_KEY) || ''; } catch (e) { return ''; } }
+  function quoteUrl() { return api.CONFIG.quoteUrl || '/nacenit-material/'; }
+  function onQuotePage() {
+    try { return new URL(quoteUrl(), location.href).pathname.replace(/\/+$/, '') === location.pathname.replace(/\/+$/, ''); } catch (e) { return false; }
+  }
+  // pole zprávy formuláře nacenění na této stránce (vlastní formulář pmq, záložní formulář Shoptetu)
+  function formMessage() {
+    return document.getElementById('pmq-message') || document.querySelector('#poptavka textarea[name="message"]');
+  }
   function quote() {
-    var text = 'Prosím o nacenění materiálu:\n' + buildText(rows, false);
-    if (text.length > MSG_MAX) text = text.slice(0, MSG_MAX - 80).replace(/\n[^\n]*$/, '') + '\n… (seznam zkrácen – celý seznam vložte jako přílohu nebo do zprávy)';
-    var d = {};
-    try { d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null') || {}; } catch (e) { d = {}; }
-    if (typeof d !== 'object' || Array.isArray(d)) d = {};
-    d.message = d.message && d.message.indexOf('Prosím o nacenění materiálu:') < 0 ? d.message + '\n\n' + text : text;
+    var list = 'Prosím o nacenění materiálu:\n' + buildText(rows, false);
+    if (list.length > MSG_MAX) list = list.slice(0, MSG_MAX - 80).replace(/\n[^\n]*$/, '') + '\n… (seznam zkrácen – celý seznam vložte jako přílohu nebo do zprávy)';
+    var ta = onQuotePage() ? formMessage() : null;
+    var d = readDraft();
+    var m = mergeMessage(ta ? ta.value : d.message, list, lastList(), FORM_MAX);
+    if (!m) { msg('Zpráva ve formuláři je už dlouhá – seznam zkopírujte (Kopírovat seznam) a pošlete jako přílohu.'); return; }
+    d.message = m.message;
+    try { sessionStorage.setItem(LAST_KEY, m.inserted); } catch (e) {}
+    if (ta) {
+      // formulář je na této stránce: jen změna #hash by stránku nenačetla znovu → vyplnit přímo, nic neodeslat
+      try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {}
+      ta.value = m.message;
+      var ev;
+      try { ev = new Event('input', { bubbles: true }); } catch (e) { ev = document.createEvent('Event'); ev.initEvent('input', true, false); }
+      ta.dispatchEvent(ev);                               // formulář si uloží koncept a zruší případné chybové označení
+      api.track('seznam_materialu', counts('naceneni'));
+      var next = null;
+      ['pmq-name', 'pmq-email', 'pmq-zip'].some(function (id) { var x = document.getElementById(id); if (x && !x.value.trim()) { next = x; return true; } return false; });
+      close(next || ta);
+      try { history.replaceState(history.state, '', location.pathname + location.search + '#poptavka'); } catch (e) {}
+      var sec = document.getElementById('poptavka') || ta;
+      try { sec.scrollIntoView({ block: 'start' }); } catch (e) { sec.scrollIntoView(); }
+      announce('Seznam materiálu je vložený do zprávy formuláře poptávky. Doplňte kontakt a poptávku odešlete.');
+      return;
+    }
     if (!d.topic) d.topic = 'priloha';
     try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {
       msg('Prohlížeč nepovolil předání – použijte Kopírovat seznam a vložte ho do formuláře.');
       return;
     }
     api.track('seznam_materialu', counts('naceneni'));
-    location.href = (api.CONFIG.quoteUrl || '/nacenit-material/') + '#poptavka';
+    location.href = quoteUrl() + '#poptavka';
+  }
+  // hlášení pro čtečku i po zavření dialogu
+  function announce(t) {
+    var n = document.getElementById('psm-live');
+    if (!n) {
+      n = document.createElement('div'); n.id = 'psm-live'; n.setAttribute('aria-live', 'polite');
+      n.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap';
+      document.body.appendChild(n);
+    }
+    n.textContent = ''; setTimeout(function () { n.textContent = t; }, 50);
   }
 
   window.__psearch3Material = { open: open, close: close };

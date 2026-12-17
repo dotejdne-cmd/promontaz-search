@@ -7,7 +7,7 @@ import { loadCorpus } from './corpus.mjs';
 import { DOTAZY, check } from './dotazy.mjs';
 
 const require = createRequire(import.meta.url);
-const v3 = require('../search-v3.js');
+const v3 = require(process.env.PSEARCH_V3 || '../search-v3.js'); // PSEARCH_V3 = zveřejněný (minifikovaný) soubor
 const engine = v3.createEngine(loadCorpus(), v3.CONFIG);
 
 test('sada má aspoň 200 dotazů a pokrývá všechny skupiny', () => {

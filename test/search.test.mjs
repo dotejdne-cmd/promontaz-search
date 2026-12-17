@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const v3 = require('../search-v3.js');
+const v3 = require(process.env.PSEARCH_V3 || '../search-v3.js'); // PSEARCH_V3 = zveřejněný (minifikovaný) soubor
 const data = JSON.parse(fs.readFileSync(new URL('./fixture-index.json', import.meta.url), 'utf8'));
 const engine = v3.createEngine(data, v3.CONFIG);
 const S = (q, n = 60) => engine.search(q, n);

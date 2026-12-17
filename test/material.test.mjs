@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { loadCorpus } from './corpus.mjs';
 const require = createRequire(import.meta.url);
-const v3 = require('../search-v3.js');
-const M = require('../search-v3-material.js');
+const v3 = require(process.env.PSEARCH_V3 || '../search-v3.js'); // PSEARCH_V3 = zveřejněný (minifikovaný) soubor
+const M = require(process.env.PSEARCH_MAT || '../search-v3-material.js');
 const P = (t) => M.parseList(t, v3.parseQty).rows;
 
 test('rozbor: množství a jednotka před i za názvem, „10x“, bez množství = 1', () => {
@@ -104,4 +104,23 @@ test('text pro nacenění: nejisté a nenalezené položky jsou výrazně označ
   assert.match(t, /2\. 2 bal – Vrut 3,5x35 \(kód K2\)$/m);
   assert.match(t, /3\. NENALEZENO: xyz/);
   assert.doesNotMatch(t, /Kč/, 'bez cen');
+});
+
+test('předání do nacenění: seznam do zprávy bez ztráty textu zákazníka', () => {
+  const L1 = 'Prosím o nacenění materiálu:\n1. 50 ks – vrut', L2 = 'Prosím o nacenění materiálu:\n1. 10 ks – jistič';
+  // prázdná zpráva → jen seznam; vlastní text → seznam se připojí za něj
+  assert.equal(M.mergeMessage('', L1, '', 5000).message, L1);
+  const a = M.mergeMessage('Termín do pátku.  \n', L1, '', 5000);
+  assert.equal(a.message, 'Termín do pátku.\n\n' + L1);
+  assert.equal(a.inserted, L1);
+  // opakované předání: náš neupravený seznam se nahradí, text kolem zůstane
+  assert.equal(M.mergeMessage(a.message + '\nDíky', L2, a.inserted, 5000).message, 'Termín do pátku.\n\n' + L2 + '\nDíky');
+  // zákazník seznam upravil (dopsal na řádek) → nic se nemaže, nový seznam se připojí
+  const edited = a.message.replace('vrut', 'vrut 6x120 nerez');
+  assert.equal(M.mergeMessage(edited, L2, a.inserted, 5000).message, edited + '\n\n' + L2);
+  // pole má maxlength 5000: seznam se zkrátí s poznámkou; když se nevejde vůbec, nic se nezmění (null)
+  const big = 'Prosím o nacenění materiálu:\n' + Array.from({ length: 400 }, (_, i) => (i + 1) + '. 10 ks – položka ' + i).join('\n');
+  const r = M.mergeMessage('Poznámka', big, '', 5000);
+  assert.ok(r.message.length <= 5000 && r.message.startsWith('Poznámka\n\nProsím o nacenění materiálu:') && /seznam zkrácen/.test(r.message));
+  assert.equal(M.mergeMessage('x'.repeat(4900), L1, '', 5000), null);
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { loadCorpus } from './corpus.mjs';
 const require = createRequire(import.meta.url);
-const v3 = require('../search-v3.js');
+const v3 = require(process.env.PSEARCH_V3 || '../search-v3.js'); // PSEARCH_V3 = zveřejněný (minifikovaný) soubor
 const data = loadCorpus();
 const engine = v3.createEngine(data, v3.CONFIG);
 const catNames = (q) => (engine.search(q, 8).cats || []).map(c => c.name);
