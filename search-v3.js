@@ -121,8 +121,32 @@
       // ===== stavební chemie, dřevo =====
       penetrak: ['penetrace'], perlinka: ['sklotextilni sitka', 'sklotextilni mrizka', 'armovaci tkanina'],
       'pur pena': ['montazni pena'], 'pu pena': ['montazni pena'], akryl: ['akrylat'], akrylat: ['akryl'],
-      osbcko: ['osb'], osbecko: ['osb'], terasovka: ['terasove prkno'], terasovky: ['terasove prkno']
+      osbcko: ['osb'], osbecko: ['osb'], terasovka: ['terasove prkno'], terasovky: ['terasove prkno'],
+      // ===== účel (3.4): voděodolná = krytí aspoň IPX4 (IP44 a vyšší) – jen u zásuvek a krabic, kde krytí uvádí název =====
+      'vodeodolna zasuvka': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'],
+      'zasuvka vodeodolna': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'],
+      'vodotesna zasuvka': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'],
+      'venkovni zasuvka': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'],
+      'vodeodolna krabice': ['krabice ip54', 'krabice ip55', 'krabice ip65', 'krabice ip66', 'krabice ip67'],
+      'vodotesna krabice': ['krabice ip54', 'krabice ip55', 'krabice ip65', 'krabice ip66', 'krabice ip67'],
+      // „čokoláda“ = lámací svorkovnice (v názvech „(čokoláda)“); „čokoládová“ (barva) zůstává samostatně
+      'elektroinstalacni cokolada': ['svorkovnice lamaci'], '=cokolada': ['svorkovnice lamaci'], '=cokolady': ['svorkovnice lamaci']
     },
+    // Účelové dotazy (3.4): CELÝ dotaz (po normalizaci, bez diakritiky) odpovídá vzoru → hledá se cílový dotaz
+    // a zákazník vidí poznámku, co zobrazujeme. Jen ověřené vazby z katalogu (název, kategorie, text e-shopu),
+    // žádné řetězení. Když cíl nic nenajde, hledá se původní dotaz.
+    purpose: [
+      // „Konstrukční vruty do dřeva, KVH a pergol“ (titulek kategorie /konstrukcni-vruty/)
+      { re: '^(?:vrut|vruty|vrutu|sroub|srouby|sroubu) (?:do|na|pro) pergol[a-z]*$', q: 'konstrukcni vrut', note: 'konstrukční vruty (kategorie „Konstrukční vruty do dřeva, KVH a pergol“)' },
+      // sanitární silikon je určený do koupelen, kuchyní a sprch (kategorie Sanitární silikony)
+      { re: '^silikon[a-z]* (?:do|na|pro|k) (?:koupeln[a-z]*|sprch[a-z]*|kuchyn[a-z]*|van[auy]|umyvadl[a-z]*|wc|zachod[a-z]*)$', q: 'sanitarni silikon', note: 'sanitární silikony' },
+      { re: '^(?:koupelnov[a-z]*|kuchynsk[a-z]*) silikon[a-z]*$', q: 'sanitarni silikon', note: 'sanitární silikony' },
+      { re: '^(?:pena|peny|penu) (?:na|pro|do|k) (?:montaz[a-z]* )?(?:oken|okna|okno|okny)$', q: 'montazni pena', note: 'montážní pěny' },
+      // stránka CYKY v e-shopu: „podle technického listu konkrétního výrobce také uložení v zemi a v betonu“
+      { re: '^(?:kabel|kabely|kabelu) (?:do|v|pro) (?:zem|zeme|zemi)$', q: 'cyky', note: 'kabely CYKY – podle technického listu výrobce je lze uložit i do země; ověřte u konkrétního výrobku' },
+      { re: '^(?:montaz|montaze) (?:sadrokarton[a-z]*|sdk)$', q: 'sadrokarton', note: 'materiál pro sádrokarton (vruty, hmoždinky, pásky, tmely)' },
+      { re: '^(?:izolace|izolaci) (?:strech[a-z]*|strechy)$', q: 'hydroizolace strecha', note: 'hydroizolace pro střechy' }
+    ],
     // Skupiny rovnocenných výrazů (každý najde ostatní)
     synGroups: [
       ['imbus', 'inbus'], ['nerez', 'inox'], ['vodovaha', 'libela'], ['senzor', 'sensor']
@@ -378,7 +402,18 @@
       catParent[i] = toks(wide.join(' '));
     });
     pathCnt = null;
-    var manuTok = (data.manus || []).map(function (m) { return toks(m || ''); });
+    // Skupina kategorie pro „záměr dotazu“: druhá úroveň stromu (Spojovací materiál › Šrouby, Elektromateriál › Svorky
+    // a svorkovnice). Cesty z feedu Heureky (Dílna, stavba… › Spojovací materiál › Šrouby › …) se zarovnají podle
+    // posledního kořene obchodu.
+    var roots = {}, catGroup = [];
+    segs.forEach(function (sg) { if (sg.length > 1) roots[sg[0]] = 1; });
+    segs.forEach(function (sg, i) {
+      var r = 0;
+      for (var k = sg.length - 2; k > 0; k--) if (roots[sg[k]]) { r = k; break; }
+      catGroup[i] = sg[r + 1] || sg[r] || '';
+    });
+    var manuTok = (data.manus || []).map(function (m) { return toks(m || ''); }), manuWord = {};
+    manuTok.forEach(function (l) { l.forEach(function (t) { if (/^[a-z]{3,}$/.test(t)) manuWord[t] = 1; }); });
     var capsCnt = new Map();
     var i, j, t, list;
     for (var id = 0; id < N; id++) {
@@ -721,27 +756,45 @@
       // Podstatné jméno výrobku bývá na začátku názvu („Jistič ABB…“, „Kabel CYKY-J…“, „Vrut konstrukční…“); příslušenství
       // a sady ho mají až dál („Kryt jističe“, „Štítek na kabely“, „Čepičky na Turbo šrouby“, „SADA … vruty“).
       // Slovo dotazu v prvních dvou slovech názvu (po výrobci) proto dostane bonus.
-      // Shoda = stejné slovo, nebo stejný kmen a délka nejvýš o 1 jiná (vruty ~ vrut, jističe ~ jistič), ne přídavné jméno
+      // Shoda = stejné slovo, nebo stejný kmen a koncovka nejvýš 2 písmena (vruty ~ vrut, jističe ~ jističem), ne přídavné jméno
       // (pistole ≁ pistolová, šrouby ≁ šroubové).
-      var qset = {}, qstem = {}, qwords = 0;
+      var qset = {}, qstem = {}, qwords = 0, qstemAll = {};
       words.forEach(function (w) {
-        if (!/^[a-z]{3,}$/.test(w) || STOP[w]) return;
-        qset[w] = 1; qwords++;
-        (qstem[stem(w)] || (qstem[stem(w)] = [])).push(w.length);
+        if (!/^[a-z]{3,}$/.test(w) || STOP[w] || manuWord[w]) return;      // značka (oez, abb) není název výrobku
+        qset[w] = 1; qwords++; qstemAll[stem(w)] = 1;
+        if (nounForm(w)) qstem[stem(w)] = 1;
       });
-      terms.forEach(function (t) { if (/^[a-z]{3,}$/.test(t) && !qstem[stem(t)]) qset[t] = 1; }); // synonyma ano, tvary téhož slova ne
+      terms.forEach(function (t) { if (/^[a-z]{3,}$/.test(t) && !qstemAll[stem(t)]) qset[t] = 1; }); // synonyma ano, tvary téhož slova ne (šroubové ≠ šroub)
       qset.__stem = qstem;
+      // slova dotazu pro tvarovou shodu fráze (jen písmenná a číselná slova, bez spojek „do“, „na“ uvnitř zůstávají)
+      var qww = qn.split(/[^a-z0-9]+/).filter(Boolean);
+      if (!qww.length || qww.length > 6) qww = null;
+      // Záměr dotazu: u obecného slovního dotazu (bez čísel a kódů) podíl skupin kategorií mezi nalezenými produkty.
+      // Jen jemné pořadí mezi stejně relevantními výsledky (CAT_INTENT 1 ≪ rozdíl technické shody).
+      var intent = null;
+      if (!exact.length && units.length === 1 && words.length === 1 && /^[a-z]{3,}$/.test(words[0]) && !manuWord[words[0]] &&
+          (post.has(words[0]) || stems.has(stem(words[0]))) && pool.length >= 4) {
+        intent = new Map();
+        pool.forEach(function (id) { var g = catGroup[items[id][6]]; intent.set(g, (intent.get(g) || 0) + 1); });
+        intent.forEach(function (c, g) { intent.set(g, c / pool.length); });
+      }
       var scored = pool.map(function (id) {
         var A = acc.get(id), it = items[id], s = A.s * (A.n / need), nm = names[id];
-        var ph = phraseAt(nm, qn);                                         // celý dotaz jako slova v názvu („shelly 1“ ≠ „shelly 1pm“)
-        if (ph === 0) s += 2;
-        else if (ph > 0) s += 1.5;
+        // celý dotaz jako slova v názvu („shelly 1“ ≠ „shelly 1pm“); na začátku názvu víc – víceslovný i hned za výrobcem
+        // („Den Braven Montážní pěna“ před „Soudal Studnařská montážní pěna“)
+        var ph = phraseAt(nm, qn), multi = qww && qww.length > 1;
+        if (ph >= 0) s += ph === 0 || (multi && ph === headWords(id).off) ? 2 : 1.5;
+        else if (qww) {                                                    // i v jiném tvaru: „vruty do dřeva“ ~ „Vrut do dřeva“, „jističe“ ~ „Jistič…“
+          ph = phraseForms(id, qww);
+          if (ph >= 0) s += ph === 0 || (multi && ph === headWords(id).woff) ? 2 : 1.5;
+        }
+        if (intent) s += CAT_INTENT * (intent.get(catGroup[it[6]]) || 0); // obecný dotaz: převažující skupina kategorií (šrouby → Šrouby, ne plombovací šroub)
         if (need > 1 && A.strong === need) s += 1;                        // všechna slova přímo v názvu
         if (exact.indexOf(id) >= 0) s += 100;
         joined.forEach(function (j) { var p = post.get(j); if (p && p.ids.indexOf(id) >= 0) s += 1; }); // GEOS-L, CYKY-J, 221-413
         numTok.forEach(function (w) { var p = post.get(w); if (p && weightOf(p, id) >= 3) s += 0.5; }); // přesný model / rozměr v názvu
         if (qwords) s += (qwords === 1 ? HEAD_BONUS : HEAD_BONUS_MULTI) * headHit(id, qset);
-        if (!qset.sada && !qset.sady && !qset.set && /^(sada|sady|set)$/.test(headWords(id)[0] || '')) s -= SET_PENALTY; // sada vrutů není vrut
+        if (!qset.sada && !qset.sady && !qset.set && /^(sada|sady|set)$/.test(headWords(id).first)) s -= SET_PENALTY; // sada vrutů není vrut
         if (it[7]) s += STOCK_BONUS;                                         // skladem – jen při podobné relevanci
         s += 0.3 / (1 + nm.length / 40);
         return { id: id, s: s };
@@ -750,26 +803,73 @@
       terms = words.concat(words.map(stem), terms).filter(function (t) { if (seenT[t]) return false; seenT[t] = 1; return true; });
       return result(scored, limit, terms, { corrected: corrected });
     }
-    var HEAD_BONUS = 2.5, HEAD_BONUS_MULTI = 0.5, STOCK_BONUS = 0.6, SET_PENALTY = 1.5, headCache = new Map();
+    var HEAD_BONUS = 2.5, HEAD_BONUS_MULTI = 0.5, STOCK_BONUS = 0.6, SET_PENALTY = 1.5, CAT_INTENT = 1, headCache = new Map();
+    // přídavné jméno (podle původního tvaru s diakritikou): Montážní, Sanitární, Natloukací, Vratový, Okenní…
+    // ne podstatná jména na -í/-é: těsnění, příslušenství, napětí, relé, kování
+    var ADJ = /(?:[ýáé]|í)$/, NOT_ADJ = /(?:[eě]ní|ání|ství|ctví|tí|čí|ří|[ií]sní|íní)$|^rel[eé]$/;
+    function isAdj(w) { return ADJ.test(w) && !NOT_ADJ.test(w); }
+    // Hlava názvu: první podstatné jméno po výrobci (přídavná jména před ním se přeskočí – „Sanitární silikon“,
+    // „Natloukací hmoždinka“, „Okenní šroub“), další slovo za ním („Kryt jističe“) a přídavná jména před ním.
     function headWords(id) {
       var h = headCache.get(id);
       if (h) return h;
-      var nm = names[id], mn = items[id][4] != null && data.manus ? norm(data.manus[items[id][4]] || '').trim() : '';
-      while (mn && nm.lastIndexOf(mn, 0) === 0 && !/[a-z0-9]/.test(nm[mn.length] || ' ')) nm = nm.slice(mn.length).replace(/^[^a-z0-9]+/, '');
+      var mn = items[id][4] != null && data.manus ? norm(data.manus[items[id][4]] || '').trim() : '';
       var mt = {};
       (mn.match(/[a-z0-9]+/g) || []).forEach(function (w) { mt[w] = 1; });             // značka v názvu (Jistič OEZ …) není název výrobku
-      h = (nm.match(/[a-z][a-z0-9]*/g) || []).filter(function (w) { return w.length >= 3 && !mt[w]; }).slice(0, 2);
+      var ws = [], orig = [], raw = String(items[id][0]).toLowerCase().match(/[a-z\u00e0-\u017e][a-z0-9\u00e0-\u017e]*/g) || [];
+      for (var k = 0; k < raw.length && ws.length < 5; k++) {
+        var w = norm(raw[k]).replace(NON_ALNUM, '');
+        if (w.length < 3 || mt[w] || !/^[a-z]+$/.test(w)) continue;          // řada/model s číslicemi (ACTI9, P6) není název výrobku
+        ws.push(w); orig.push(raw[k]);
+      }
+      // kde v normalizovaném názvu začíná vlastní název (za výrobcem): „Den Braven Montážní pěna“ → „montazni pena“
+      var nm = names[id], off = 0;
+      while (mn && nm.lastIndexOf(mn, off) === off && !/[a-z0-9]/.test(nm[off + mn.length] || ' ')) {
+        off += mn.length;
+        while (off < nm.length && !/[a-z0-9]/.test(nm[off])) off++;
+      }
+      var woff = off ? nm.slice(0, off).split(/[^a-z0-9]+/).filter(Boolean).length : 0;
+      var at = 0;
+      while (at < ws.length - 1 && at < 2 && isAdj(orig[at])) at++;
+      if (isAdj(orig[at])) at = 0;
+      h = { first: ws[0] || '', head: ws[at] || '', next: ws[at + 1] || '', nextAdj: !!orig[at + 1] && isAdj(orig[at + 1]), pre: ws.slice(0, at), off: off, woff: woff };
       headCache.set(id, h);
       return h;
     }
-    function headHit(id, qset) {                 // 1 = první slovo názvu, 0,5 = druhé („Montážní pěna“, ale i „Kryt jističe“)
+    // tvar podstatného jména: kmen + koncovka nejvýš 2 písmena (jistič, jističe, jističem; ne jističový, šroubové, pistolová)
+    function nounForm(w) { return w.length - stem(w).length <= 2; }
+    function wordHit(w, qset) {
+      if (!w) return false;
+      if (qset[w]) return true;
+      return !!qset.__stem[stem(w)] && nounForm(w);
+    }
+    // 1 = podstatné jméno názvu nebo jeho přídavné jméno („Chemická kotva“, „Vrut univerzální“ pro „chemické“, „univerzální“),
+    // 0,5 = jiné slovo za ním („Kryt jističe“)
+    function headHit(id, qset) {
       var h = headWords(id);
-      for (var k = 0; k < h.length; k++) {
-        var hit = !!qset[h[k]], ls = qset.__stem[stem(h[k])];
-        for (var j = 0; !hit && ls && j < ls.length; j++) hit = Math.abs(ls[j] - h[k].length) <= 1;
-        if (hit) return k ? 0.5 : 1;
-      }
+      if (wordHit(h.head, qset)) return 1;
+      for (var k = 0; k < h.pre.length; k++) if (wordHit(h.pre[k], qset)) return 1;
+      if (wordHit(h.next, qset)) return h.nextAdj ? 1 : 0.5;
       return 0;
+    }
+    // stejné slovo, nebo tvar téhož podstatného jména: vruty ~ vrut, jističe ~ jistič, ne šroubové ~ šroub
+    function sameForm(a, b) {
+      if (a === b) return true;
+      if (a.length < 3 || b.length < 3 || Math.abs(a.length - b.length) > 2 || a.slice(0, 3) !== b.slice(0, 3)) return false;
+      if (!/^[a-z]+$/.test(a) || !/^[a-z]+$/.test(b)) return false;
+      return stem(a) === stem(b) && nounForm(a) && nounForm(b);
+    }
+    // fráze v jiném tvaru se počítá, jen když obsahuje podstatné jméno názvu („Vrut do dřeva“, „Jistič…“),
+    // ne v přívlastku příslušenství („Pistole na PUR pěny“ ≠ „pur pěna“)
+    function phraseForms(id, qw) {
+      var nw = names[id].split(/[^a-z0-9]+/), hd = headWords(id).head;
+      if (nw[0] === '') nw.shift();
+      for (var i = 0; i + qw.length <= nw.length; i++) {
+        var ok = true, hasHead = false;
+        for (var j = 0; ok && j < qw.length; j++) { ok = sameForm(nw[i + j], qw[j]); if (nw[i + j] === hd) hasHead = true; }
+        if (ok && hasHead) return i;
+      }
+      return -1;
     }
     function phraseAt(nm, q) {
       for (var at = nm.indexOf(q); at >= 0; at = nm.indexOf(q, at + 1)) {
@@ -794,6 +894,9 @@
       if (a !== q) out.push(a);
       a = q.replace(/(^|[^A-Za-z0-9.,])(\d{1,2}) ?([CcDdJjOo]) ?[xX×*] ?(\d[\d.,+]*)/g, function (all, pre, n, l, d) { return pre + n + 'x' + d + ' ' + l; });
       if (a !== q) out.push(a);
+      // počet pólů zapsaný jako fáze: „jistič 3f b16“ → 3p (jen jako záloha, když původní dotaz nic nenajde)
+      a = q.replace(/(^|\s)([1-4]) ?[fF](?=\s|$)/g, '$1$2p');
+      if (a !== q) out.push(a);
       // J-Y(St)Y → J-Y/St/Y (jen závorka uvnitř označení, ne „kabel … (J)“)
       a = q.replace(/([A-Za-z0-9])\s?\(([A-Za-z]{1,3})\)\s?([A-Za-z0-9])/g, '$1/$2/$3');
       if (a !== q) out.push(a);
@@ -801,8 +904,15 @@
       if (a !== q) out.push(a);
       return out;
     }
+    var PURPOSE = (cfg.purpose || []).map(function (p) { try { return { re: new RegExp(p.re), q: p.q, note: p.note }; } catch (e) { return null; } }).filter(Boolean);
     function searchFB(query, limit, noRest) {
       query = String(query || '');
+      var qn = norm(query).replace(/[^a-z0-9.\/ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+      for (var p = 0; p < PURPOSE.length; p++) {
+        if (!PURPOSE[p].re.test(qn)) continue;
+        var rp = search(PURPOSE[p].q, limit, noRest);
+        if (rp && rp.total) { rp.purpose = { q: PURPOSE[p].q, note: PURPOSE[p].note }; return rp; }
+      }
       var r = search(query, limit, noRest);
       if (r && r.total) return r;
       // poslední slovo se ještě píše: „shelly 1p“ → doplnit i známé slovo (1p → 1pm), jen když jinak nic
@@ -896,14 +1006,109 @@
   panel.setAttribute('role', 'listbox');
 
   // ===== NAČTENÍ INDEXU =====
+  // Od 3.4 se index stáhne, rozparsuje a zaindexuje ve Web Workeru: hlavní vlákno stránky zůstane volné
+  // (psaní, posouvání, klikání) i na pomalém mobilu. Worker načte tentýž soubor (z cache prohlížeče) a odpovídá
+  // na dotazy. Když worker nejde (CSP, starý prohlížeč, chyba), běží vše jako dřív v hlavním vlákně.
+  // Rozhraní pro zbytek kódu je vždy asynchronní: ask(dotaz, limit) → Promise s výsledkem.
   var enginePromise = null, engine = null;
+  function engineCfg() {
+    var c = {};
+    for (var k in CONFIG) if (typeof CONFIG[k] !== 'function') c[k] = CONFIG[k];
+    return JSON.parse(JSON.stringify(c));
+  }
+  function fetchIndex(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+  }
+  function mainEngine() {
+    return fetchIndex(INDEX_URL).then(function (d) {
+      var e = createEngine(d, CONFIG);
+      return { ask: function (q, limit, noRest) { return Promise.resolve(e.search(q, limit, noRest)); }, size: e.size, mode: 'main' };
+    });
+  }
+  // kód workeru: stejný soubor jako tento skript + tato funkce (předá se jako text)
+  function workerMain(v3) {
+    var eng = null;
+    self.onmessage = function (ev) {
+      var m = ev.data || {};
+      if (m.t === 'init') {
+        fetch(m.url).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.json();
+        }).then(function (d) {
+          eng = v3.createEngine(d, m.cfg);
+          self.postMessage({ t: 'ready', size: eng.size });
+        }).catch(function (e) { self.postMessage({ t: 'fail', e: String(e && e.message || e) }); });
+      } else if (m.t === 'q') {
+        var res = null;
+        try { res = eng ? eng.search(m.q, m.limit, m.noRest) : null; } catch (e) { res = null; }
+        self.postMessage({ t: 'r', id: m.id, res: res });
+      }
+    };
+  }
+  function workerEngine() {
+    return new Promise(function (resolve, reject) {
+      var src = 'var module={exports:{}};importScripts(' + JSON.stringify(script.src) + ');(' + workerMain.toString() + ')(module.exports);';
+      var blobUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      var w = new Worker(blobUrl), seq = 0, waiting = {}, ready = false;
+      function fail(e) {
+        if (ready) {
+          // worker spadl až za běhu → rozpracované dotazy vrátí chybu, příště se použije hlavní vlákno
+          for (var id in waiting) waiting[id][1](e);
+          waiting = {};
+          enginePromise = null; engine = null; useWorker = false;
+        } else reject(e);
+        try { w.terminate(); } catch (x) {}
+      }
+      w.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); fail(new Error('worker: ' + (ev && ev.message || 'chyba'))); };
+      w.onmessage = function (ev) {
+        var m = ev.data || {};
+        if (m.t === 'ready') {
+          ready = true;
+          URL.revokeObjectURL(blobUrl);
+          resolve({
+            ask: function (q, limit, noRest) {
+              return new Promise(function (ok, ko) {
+                var id = ++seq;
+                waiting[id] = [ok, ko];
+                w.postMessage({ t: 'q', id: id, q: q, limit: limit, noRest: noRest });
+              });
+            },
+            size: m.size, mode: 'worker'
+          });
+        } else if (m.t === 'fail') {
+          // index se nestáhl / nezpracoval → stejná chyba by byla i v hlavním vlákně
+          URL.revokeObjectURL(blobUrl);
+          var e = new Error(m.e); e.index = true; reject(e);
+          w.terminate();
+        } else if (m.t === 'r') {
+          var p = waiting[m.id];
+          if (!p) return;
+          delete waiting[m.id];
+          if (m.res) p[0](m.res); else p[1](new Error('worker: dotaz selhal'));
+        }
+      };
+      w.postMessage({ t: 'init', url: new URL(INDEX_URL, location.href).href, cfg: engineCfg() });
+    });
+  }
+  var useWorker = CONFIG.worker !== false && typeof Worker === 'function' && typeof Blob === 'function' &&
+    !!(window.URL && URL.createObjectURL) && !!(script && /^https?:/.test(script.src || ''));
   function load() {
     if (!enginePromise) {
-      enginePromise = fetch(INDEX_URL).then(function (r) {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
-      }).then(function (d) {
-        engine = createEngine(d, CONFIG);
+      var p;
+      if (useWorker) {
+        try { p = workerEngine(); } catch (e) { p = Promise.reject(e); }
+        p = p.catch(function (e) {
+          if (e && e.index) throw e;
+          useWorker = false; // worker nejde spustit → hlavní vlákno (jako do 3.3)
+          return mainEngine();
+        });
+      } else p = mainEngine();
+      enginePromise = p.then(function (e) {
+        engine = e;
+        window.__psearch3Engine = e.mode; // diagnostika: 'worker' / 'main'
         document.documentElement.classList.add('psearch-on');
         return engine;
       }).catch(function (e) {
@@ -914,6 +1119,7 @@
     }
     return enginePromise;
   }
+  function ask(q, limit, noRest) { return load().then(function (e) { return e.ask(q, limit, noRest); }); }
 
   // ===== MĚŘENÍ (GA4) =====
   function track(name, params) {
@@ -924,7 +1130,7 @@
   }
 
   // ===== UI =====
-  var activeInput = null, results = [], cursor = -1, lastQuery = '', idleTimer = null, lastTracked = '', lastTotal = 0, lastMissing = '', lastCorrected = '';
+  var activeInput = null, results = [], cursor = -1, lastQuery = '', idleTimer = null, lastTracked = '', lastTotal = 0, lastMissing = '', lastCorrected = '', lastPurpose = '';
   var fmt = function (n) {
     if (n == null) return '';
     return new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n) + ' Kč';
@@ -965,6 +1171,8 @@
     results = res.items; cursor = -1; lastTotal = res.total; expanded = !!isExpanded;
     lastMissing = (res.missing || []).join(' ');
     lastCorrected = corrText(res);
+    lastPurpose = res.purpose ? res.purpose.q : '';
+    if (!note && res.items.length && res.purpose) note = 'Zobrazujeme ' + esc(res.purpose.note) + '.';
     if (!note && res.items.length && res.corrected && res.corrected.length) {
       note = 'Hledáme i: ' + res.corrected.map(function (c) { return '„' + esc(shownWord(c.to, res.items)) + '“'; })
         .filter(function (x, k, a) { return a.indexOf(x) === k; }).slice(0, 3).join(', ');
@@ -1011,16 +1219,23 @@
 
   function expand() {
     if (!engine || !lastQuery) return;
-    render(lastQuery, engine.search(lastQuery, CONFIG.expandLimit), true);
-    track('naseptavac_vse', { search_term: lastQuery, pocet_vysledku: lastTotal });
+    var q = lastQuery;
+    ask(q, CONFIG.expandLimit).then(function (res) {
+      if (q !== lastQuery) return;
+      render(q, res, true);
+      track('naseptavac_vse', { search_term: q, pocet_vysledku: lastTotal });
+    }, function () {});
   }
 
   function showRest() {
     if (!engine || !restQuery) return;
     var missing = lastMissing, rq = restQuery;
     lastQuery = rq;
-    render(rq, engine.search(rq, CONFIG.expandLimit), true, 'Na vaše přání zobrazujeme výsledky jen pro „' + esc(rq) + '“ (bez „' + esc(missing) + '“):');
-    track('naseptavac_zbytek', { search_term: activeInput ? activeInput.value.trim() : rq, zbytek: rq, chybi: missing });
+    ask(rq, CONFIG.expandLimit).then(function (res) {
+      if (rq !== lastQuery) return;
+      render(rq, res, true, 'Na vaše přání zobrazujeme výsledky jen pro „' + esc(rq) + '“ (bez „' + esc(missing) + '“):');
+      track('naseptavac_zbytek', { search_term: activeInput ? activeInput.value.trim() : rq, zbytek: rq, chybi: missing });
+    }, function () {});
   }
 
   function setCursor(i) {
@@ -1052,6 +1267,7 @@
       lastTracked = q;
       var ev = { search_term: q, pocet_vysledku: lastTotal };
       if (lastCorrected) ev.oprava = lastCorrected; // opravený překlep (shlelly>shelly) – podklad pro slovník
+      if (lastPurpose) ev.ucel = lastPurpose;       // účelový dotaz převedený na cíl (silikon do koupelny → sanitarni silikon)
       track('naseptavac_hledani', ev);
       if (!lastTotal) track('naseptavac_nic', { search_term: q, chybi: lastMissing });
     }, 1500);
@@ -1066,11 +1282,11 @@
       panel.innerHTML = '<div class="ps-msg">Načítám produkty…</div>';
       open();
     }
-    load().then(function (e) {
-      if (q !== lastQuery) return;
-      render(q, e.search(q));
+    ask(q).then(function (res) {
+      if (q !== lastQuery) return; // mezitím se psalo dál → starý výsledek se nevykreslí
+      render(q, res);
       scheduleTrack(q);
-    }, function () { close(); });
+    }, function () { if (q === lastQuery) close(); });
   }
 
   function attach(input) {
@@ -1123,10 +1339,10 @@
     if (CONFIG.resultsPage === 'off' || location.pathname.indexOf('/vyhledavani') !== 0) return;
     var q = (new URLSearchParams(location.search).get('string') || '').trim();
     if (q.length < CONFIG.minChars) return;
-    load().then(function (e) {
-      var res = e.search(q, CONFIG.expandLimit);
+    ask(q, CONFIG.expandLimit).then(function (res) {
       var ev = { search_term: q, pocet_vysledku: res.total, chybi: (res.missing || []).join(' ') };
       if (corrText(res)) ev.oprava = corrText(res);
+      if (res.purpose) ev.ucel = res.purpose.q;
       track('naseptavac_stranka', ev);
       if (!res.total && !res.rest) return; // nic a nic širšího k nabídnutí → stránka Shoptetu beze změny
       var content = document.getElementById('content');
@@ -1139,6 +1355,7 @@
         html = '<div class="ps-note">Pro tento dotaz jsme nenašli odpovídající produkty.' +
           (res.rest ? ' <a href="' + esc(CONFIG.searchUrl + encodeURIComponent(res.rest)) + '">Zobrazit výsledky jen pro „' + esc(res.rest) + '“ (' + res.restTotal + ')</a>' : '') + '</div>';
       } else {
+        if (res.purpose) html += '<div class="ps-note">Zobrazujeme ' + esc(res.purpose.note) + '.</div>';
         html += '<h4>Nalezené produkty (' + res.total + ')</h4><div class="ps-grid">' +
           res.items.slice(0, CONFIG.pageLimit).map(card).join('') + '</div>';
         if (res.items.length > CONFIG.pageLimit) html += '<button type="button" class="ps-more">Zobrazit další (' + (res.items.length - CONFIG.pageLimit) + ')</button>';

@@ -1,0 +1,127 @@
+{
+ "sizes": {
+  "js": 72086,
+  "jsGz": 24494,
+  "idx": 4883858,
+  "idxGz": 1023084
+ },
+ "rows": [
+  {
+   "net": "none",
+   "cpu": "1×",
+   "pripraveno_ms": 393,
+   "pripraveno_cache_ms": 392,
+   "longtask_ms": 0,
+   "nejdelsi_uloha_ms": 0,
+   "psani_p50_ms": 63.6,
+   "psani_p95_ms": 68.5,
+   "psani_max_ms": 75.3,
+   "halda_MB": 59.1,
+   "nacteni_stranky_longtask_ms": 0
+  },
+  {
+   "net": "none",
+   "cpu": "4×",
+   "pripraveno_ms": 1962,
+   "pripraveno_cache_ms": 1816,
+   "longtask_ms": 1800,
+   "nejdelsi_uloha_ms": 1436,
+   "psani_p50_ms": 74.8,
+   "psani_p95_ms": 91.2,
+   "psani_max_ms": 116.3,
+   "halda_MB": 59,
+   "nacteni_stranky_longtask_ms": 0
+  },
+  {
+   "net": "none",
+   "cpu": "6×",
+   "pripraveno_ms": 2929,
+   "pripraveno_cache_ms": 2742,
+   "longtask_ms": 2913,
+   "nejdelsi_uloha_ms": 2414,
+   "psani_p50_ms": 82.7,
+   "psani_p95_ms": 110.4,
+   "psani_max_ms": 139.7,
+   "halda_MB": 59.1,
+   "nacteni_stranky_longtask_ms": 0
+  },
+  {
+   "net": "4g",
+   "cpu": "1×",
+   "pripraveno_ms": 1378,
+   "pripraveno_cache_ms": 400,
+   "longtask_ms": 390,
+   "nejdelsi_uloha_ms": 316,
+   "psani_p50_ms": 63.7,
+   "psani_p95_ms": 68.7,
+   "psani_max_ms": 75.1,
+   "halda_MB": 59.2,
+   "nacteni_stranky_longtask_ms": 0
+  },
+  {
+   "net": "4g",
+   "cpu": "4×",
+   "pripraveno_ms": 2805,
+   "pripraveno_cache_ms": 1902,
+   "longtask_ms": 1808,
+   "nejdelsi_uloha_ms": 1497,
+   "psani_p50_ms": 74.8,
+   "psani_p95_ms": 92.7,
+   "psani_max_ms": 137,
+   "halda_MB": 59.1,
+   "nacteni_stranky_longtask_ms": 0
+  },
+  {
+   "net": "4g",
+   "cpu": "6×",
+   "pripraveno_ms": 3996,
+   "pripraveno_cache_ms": 2987,
+   "longtask_ms": 2999,
+   "nejdelsi_uloha_ms": 2476,
+   "psani_p50_ms": 84.6,
+   "psani_p95_ms": 120.8,
+   "psani_max_ms": 154.9,
+   "halda_MB": 59.1,
+   "nacteni_stranky_longtask_ms": 0
+  },
+  {
+   "net": "3g",
+   "cpu": "1×",
+   "pripraveno_ms": 5668,
+   "pripraveno_cache_ms": 389,
+   "longtask_ms": 396,
+   "nejdelsi_uloha_ms": 329,
+   "psani_p50_ms": 63.5,
+   "psani_p95_ms": 68.4,
+   "psani_max_ms": 81.9,
+   "halda_MB": 59.3,
+   "nacteni_stranky_longtask_ms": 0
+  },
+  {
+   "net": "3g",
+   "cpu": "4×",
+   "pripraveno_ms": 7233,
+   "pripraveno_cache_ms": 2050,
+   "longtask_ms": 1952,
+   "nejdelsi_uloha_ms": 1666,
+   "psani_p50_ms": 76.4,
+   "psani_p95_ms": 96.3,
+   "psani_max_ms": 132.3,
+   "halda_MB": 59.1,
+   "nacteni_stranky_longtask_ms": 0
+  },
+  {
+   "net": "3g",
+   "cpu": "6×",
+   "pripraveno_ms": 8227,
+   "pripraveno_cache_ms": 2919,
+   "longtask_ms": 2976,
+   "nejdelsi_uloha_ms": 2451,
+   "psani_p50_ms": 83.9,
+   "psani_p95_ms": 116,
+   "psani_max_ms": 163.3,
+   "halda_MB": 59.1,
+   "nacteni_stranky_longtask_ms": 0
+  }
+ ]
+}
