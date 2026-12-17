@@ -190,8 +190,8 @@ produkty s variantami pytel × paleta (jednotku index u variant záměrně nezap
 
 ## 8. Vydání a rollback
 
-- Stabilní verze: `versions/search-v3-3.4.1.js` + `versions/search-v3-material-3.4.1.js`, `package.json →
-  psearch.stable = 3.4.1`. Zkušební: `?psearch3=next`.
+- Stabilní verze: `versions/search-v3-3.4.2.js` + `versions/search-v3-material-3.4.2.js` (zveřejněné minifikované),
+  `package.json → psearch.stable = 3.4.2`. Zkušební: `?psearch3=next`. Rollback na 3.4.1: `psearch.stable = 3.4.1`.
 - 3.4.1 (oprava po ověření 3.4.0 na živém webu): cookie lišta Shoptetu (`.siteCookies--bottom`, z-index 100000001)
   na mobilu zakrývala spodek panelu a tlačítka dialogu seznamu → panel 100000010, dialog 100000020 (jen když
   jsou otevřené); fokus v dialogu po vyhledání; zastaralá odpověď po zavření panelu (Escape/Tab) ho znovu
