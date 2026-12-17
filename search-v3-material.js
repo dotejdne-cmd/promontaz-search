@@ -128,7 +128,8 @@
   var api = null, root = null, opener = null, rows = [], runId = 0, lastText = '';
   var A = '#f28c1e';
   var css = '' +
-    '.psm-back{position:fixed;inset:0;z-index:100000;background:rgba(20,24,28,.55);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 12px}' +
+    '.psm-back{position:fixed;inset:0;z-index:100000020;background:rgba(20,24,28,.55);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 12px}' +
+    '.psm:focus{outline:none}' +
     '.psm{background:#fff;color:#23272b;width:100%;max-width:980px;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,.3);font:inherit;font-size:14px;line-height:1.4}' +
     '.psm h2{margin:0;font-size:20px}' +
     '.psm-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #eceef0}' +
@@ -179,12 +180,11 @@
     document.head.appendChild(st);
     root = document.createElement('div');
     root.className = 'psm-back';
-    root.innerHTML = '<div class="psm" role="dialog" aria-modal="true" aria-labelledby="psm-t">' +
+    root.innerHTML = '<div class="psm" role="dialog" aria-modal="true" aria-labelledby="psm-t" tabindex="-1">' +
       '<div class="psm-head"><h2 id="psm-t">Seznam materiálu</h2><button type="button" class="psm-close" aria-label="Zavřít">×</button></div>' +
       '<div class="psm-body"></div><div class="psm-sum" hidden></div><div class="psm-sr" aria-live="polite"></div></div>';
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
-    root.addEventListener('keydown', onKey);
     show(opts.text);
   }
   function show(text) {
@@ -192,6 +192,7 @@
     if (!root.parentNode) document.body.appendChild(root);
     root.style.display = 'flex';
     document.documentElement.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKey, true);   // i když fokus po překreslení skončí na body
     api.track('seznam_materialu', { akce: 'otevreni' });
     if (text) { lastText = text; return run(text); }
     stepInput();
@@ -200,9 +201,12 @@
     runId++;
     root.style.display = 'none';
     document.documentElement.style.overflow = '';
+    document.removeEventListener('keydown', onKey, true);
     if (opener && opener.focus) try { opener.focus(); } catch (e) {}
   }
   function say(t) { var s = el('.psm-sr'); if (s) s.textContent = t; }
+  // překreslení odstranilo zaměřený prvek (Vyhledat, Odebrat…) → fokus zpět do dialogu, ne na stránku
+  function keepFocus() { if (root && !root.contains(document.activeElement)) { var d = el('.psm'); if (d) d.focus(); } }
 
   function stepInput() {
     el('.psm-sum').hidden = true;
@@ -224,6 +228,7 @@
     rows = parsed.rows.map(function (r) { r.state = 'wait'; r.cands = null; r.sel = -1; r.confirmed = false; return r; });
     el('.psm-body').innerHTML = '<p class="psm-hint">Hledám položky… <span class="psm-prog">0 / ' + rows.length + '</span></p>' +
       (parsed.truncated ? '<p class="psm-hint">Seznam je delší než ' + MAX_LINES + ' řádků – zpracovává se prvních ' + MAX_LINES + '.</p>' : '');
+    keepFocus();
     var k = 0;
     function next() {
       if (my !== runId) return;
@@ -293,6 +298,7 @@
       '<div class="psm-acts"><button type="button" class="psm-btn psm-sec psm-edit">Upravit seznam</button>' +
       '<span class="psm-hint">Minimální odběr a násobky balení index e-shopu neobsahuje – ověříme je při nacenění.</span></div>';
     summary();
+    keepFocus();
   }
   function summary() {
     var c = counts(''), sum = 0, n = 0;
@@ -326,6 +332,7 @@
       }
     } finally { busy = false; }
     summary();
+    keepFocus();
   }
   function onClick(e) {
     var t = e.target;
@@ -345,7 +352,11 @@
       var r = rows[i], q = root.querySelector('[data-r="' + i + '"] .psm-q').value.trim().slice(0, MAX_LEN);
       if (!q) return;
       r.query = q;
-      api.ask(q, 6, true).then(function (res) { setResult(r, res); r.confirmed = false; rerenderRow(i); }, function () {});
+      api.ask(q, 6, true).then(function (res) {
+        setResult(r, res); r.confirmed = false; rerenderRow(i);
+        var f = root.querySelector('[data-r="' + i + '"] .psm-pick') || root.querySelector('[data-r="' + i + '"] .psm-q');
+        if (f) f.focus();
+      }, function () {});
     }
   }
   function onChange(e) {
@@ -361,14 +372,16 @@
     if (f) f.focus();
   }
   function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); return close(); }
+    if (!root || root.style.display === 'none') return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(); }
     if (e.key === 'Enter' && e.target.classList.contains('psm-q')) { e.preventDefault(); var b = e.target.parentNode.querySelector('.psm-again'); if (b) b.click(); }
     if (e.key === 'Tab') {                               // fokus zůstane v dialogu
       var f = root.querySelectorAll('button,select,input,textarea,a[href]');
       if (!f.length) return;
-      var first = f[0], last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      var first = f[0], last = f[f.length - 1], a = document.activeElement;
+      if (!root.contains(a) || a === el('.psm')) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+      else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
     }
   }
   function msg(t) { var m = el('.psm-msg'); if (m) m.textContent = t; }

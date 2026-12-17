@@ -130,3 +130,12 @@ Podrobně (měření, škálování, náklady, analytika, rollback): **`docs/ROZ
 - **kvalita dat**: `quality.json` a `status.json → kvalita` (diagnostika, zveřejnění neblokuje).
 - **testy**: `node --test test/*.test.mjs`; prohlížečové `node tools/e2e.mjs --browsers chromium,firefox,webkit` (v Actions); škálování `node --expose-gc tools/scale.mjs`.
 - Rollback: `psearch.stable` = `3.3.2` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
+
+## 3.4.1 (12/2026) – mobil: cookie lišta, fokus v dialogu
+- otevřený panel našeptávače a dialog seznamu materiálu leží nad cookie lištou Shoptetu (z-index 100000001);
+  na živém mobilu (Pixel 7) zakrývala spodní položky panelu (kategorie, „Zobrazit vše“) a tlačítka
+  „Poslat k nacenění“ / „Kopírovat seznam“, dokud zákazník neodklikl souhlas. Po zavření je lišta opět nahoře.
+- dialog seznamu: po vyhledání (zmizí tlačítko „Vyhledat položky“) zůstane fokus v dialogu, Escape i Tab fungují.
+- panel: odpověď na dotaz odeslaný před zavřením (Escape, Tab, klik mimo) panel znovu neotevře; Escape, kterým
+  prohlížeč vymaže pole typu search, neotevře nabídku historie (regrese 3.4.0).
+- Rollback: `psearch.stable` = `3.4.0` (nebo `3.3.2`) a push do `main`.

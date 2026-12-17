@@ -105,6 +105,10 @@ const TESTS = {
     await page.keyboard.press('Escape');
     ok(await page.$eval('#psearch3', p => p.style.display) === 'none', 'Escape nezavřel panel');
     ok(await page.$eval('input[name=string]', i => i.value) === 'vruty', 'Escape smazal dotaz');
+    // druhý Escape: pole typu search ho prohlížeč může vymazat – to je zavření, nabídka historie se nesmí otevřít
+    await page.keyboard.press('Escape');
+    await sleep(500);
+    ok(await page.$eval('#psearch3', p => p.style.display) === 'none', 'druhý Escape otevřel panel');
     await typeQuery(page, 'vruty');
     await page.keyboard.press('Tab');
     ok(await page.$eval('#psearch3', p => p.style.display) === 'none', 'Tab nezavřel panel');
@@ -310,6 +314,56 @@ const TESTS = {
     ok(await page.$eval('.psm', x => x.getAttribute('role') + x.getAttribute('aria-modal')) === 'dialogtrue', 'dialog ARIA');
     await page.keyboard.press('Escape');
     ok(await page.$eval('.psm-back', x => x.style.display) === 'none', 'Escape nezavřel');
+    // po vyhledání zmizí tlačítko „Vyhledat položky“ – fokus musí zůstat v dialogu a Escape fungovat dál
+    await page.evaluate(() => { location.hash = ''; location.hash = 'seznam-materialu'; });
+    await page.waitForFunction(() => document.querySelector('.psm-back').style.display === 'flex', null, { timeout: 10000 });
+    await page.fill('#psm-in', 'vrut 6x120\nxyzzy neexistuje');
+    await page.click('.psm-go');
+    await page.waitForFunction(() => document.querySelectorAll('.psm-item').length === 2 && !document.querySelector('.psm-prog'), null, { timeout: 15000 });
+    const inDlg = () => page.evaluate(() => document.querySelector('.psm-back').contains(document.activeElement));
+    ok(await inDlg(), 'po vyhledání fokus opustil dialog');
+    await page.keyboard.press('Tab');
+    ok(await inDlg(), 'Tab po vyhledání vede mimo dialog');
+    await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab');
+    ok(await inDlg(), 'Shift+Tab vede mimo dialog');
+    await page.keyboard.press('Escape');
+    ok(await page.$eval('.psm-back', x => x.style.display) === 'none', 'Escape po vyhledání nezavřel');
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'cookie lišta Shoptetu nepřekryje panel ani dialog seznamu'(b, dev) {
+    // Shoptet: .siteCookies--bottom, position:fixed, z-index 100000001, do udělení souhlasu přes spodek obrazovky
+    const bar = `document.addEventListener('DOMContentLoaded',function(){var d=document.createElement('div');d.className='siteCookies siteCookies--bottom';d.style.cssText='position:fixed;left:0;right:0;bottom:0;height:45vh;z-index:100000001;background:#1c1f3a;color:#fff';d.textContent='Používáme soubory cookies';document.body.appendChild(d);});`;
+    const { ctx, page, errors } = await newPage(b, dev, { init: bar });
+    await page.goto(BASE + '/');
+    await typeQuery(page, 'jističe');
+    const hitPanel = await page.evaluate(() => {
+      const p = document.getElementById('psearch3');
+      return [...p.querySelectorAll('.ps-item,.ps-cat,.ps-all')].filter(x => { const r = x.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).map(x => { const r = x.getBoundingClientRect(); const h = document.elementFromPoint(r.left + 8, Math.min(r.top + r.height / 2, innerHeight - 2)); return p.contains(h); });
+    });
+    ok(hitPanel.length && hitPanel.every(Boolean), 'cookie lišta překrývá položky panelu: ' + hitPanel);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { location.hash = 'seznam-materialu'; });
+    await page.waitForSelector('#psm-in', { timeout: 15000 });
+    await page.fill('#psm-in', 'vrut 6x120\nxyzzy neexistuje');
+    await page.click('.psm-go');
+    await page.waitForFunction(() => document.querySelectorAll('.psm-item').length === 2 && !document.querySelector('.psm-prog'), null, { timeout: 15000 });
+    const hitBtn = await page.evaluate(() => [...document.querySelectorAll('.psm-quote,.psm-copy')].map(x => { const r = x.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return x === h || x.contains(h); }));
+    ok(hitBtn.length === 2 && hitBtn.every(Boolean), 'cookie lišta překrývá tlačítka dialogu: ' + hitBtn);
+    await page.keyboard.press('Escape');
+    // fokus se vrací do pole hledání (to může panel znovu otevřít – v pořádku, je to otevřená vrstva); po zavření
+    // panelu i dialogu musí být lišta opět nahoře (souhlas zůstává dosažitelný)
+    ok(await page.evaluate(() => document.activeElement && document.activeElement.name) === 'string', 'fokus se po zavření dialogu nevrátil do pole hledání');
+    // vrácený fokus spustí dotaz „jističe“; Escape panel zavře a pozdější odpověď workeru ho znovu neotevře
+    await page.keyboard.press('Escape');
+    await sleep(800);
+    ok(await page.evaluate(() => document.getElementById('psearch3').style.display !== 'block'), 'panel se po Escape znovu otevřel');
+    // deterministicky: Escape ve stejném okamžiku jako fokus (odpověď ještě nedorazila)
+    await page.evaluate(() => { const i = document.querySelector('input[name=string]'); i.blur(); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    await sleep(800);
+    ok(await page.evaluate(() => document.getElementById('psearch3').style.display !== 'block'), 'opožděná odpověď otevřela zavřený panel');
+    const barTop = await page.evaluate(() => { const r = document.querySelector('.siteCookies').getBoundingClientRect(); const h = document.elementFromPoint(r.left + 20, r.top + 10); return (h && h.closest('.siteCookies')) ? true : (h && (h.id + '.' + h.className + ' ' + (document.getElementById('psearch3') || {}).style.display + ' ' + (document.activeElement || {}).tagName)); });
+    ok(barTop === true, 'cookie lišta po zavření panelu i dialogu není nahoře: ' + barTop);
     ok(!errors.length, 'chyby: ' + errors.join(' | '));
     await ctx.close();
   },

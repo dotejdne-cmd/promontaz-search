@@ -162,9 +162,15 @@ Stav 17. 12. 2026 (změřeno na živém indexu): 1 kód sdílený 13 produkty HA
 
 ## 8. Vydání a rollback
 
-- Stabilní verze: `versions/search-v3-3.4.0.js` + `versions/search-v3-material-3.4.0.js`, `package.json →
-  psearch.stable = 3.4.0`. Zkušební: `?psearch3=next`.
-- **Rollback** (do ~1–10 min): `psearch.stable` = `3.3.2` a push do `main`, nebo Actions → „Vyhledávací index“
+- Stabilní verze: `versions/search-v3-3.4.1.js` + `versions/search-v3-material-3.4.1.js`, `package.json →
+  psearch.stable = 3.4.1`. Zkušební: `?psearch3=next`.
+- 3.4.1 (oprava po ověření 3.4.0 na živém webu): cookie lišta Shoptetu (`.siteCookies--bottom`, z-index 100000001)
+  na mobilu zakrývala spodek panelu a tlačítka dialogu seznamu → panel 100000010, dialog 100000020 (jen když
+  jsou otevřené); fokus v dialogu po vyhledání; zastaralá odpověď po zavření panelu (Escape/Tab) ho znovu
+  neotevře; Escape mazající pole typu search neotevře historii. Testy `tools/e2e.mjs` „cookie lišta Shoptetu…“,
+  „klávesnice…“, „#seznam-materialu, Escape, fokus“ (na 3.4.0 selžou).
+- **Rollback** (do ~1–10 min): `psearch.stable` = `3.4.0` (jen oprava 3.4.1) nebo `3.3.2` (celé 3.4) a push do
+  `main`, nebo Actions → „Vyhledávací index“
   → Run workflow → „rychle“. Index 3.4 je zpětně kompatibilní (3.3.2 nová pole `catUrl`, `grpUrl` ignoruje;
   pozice 0–9 položek pro Jardu beze změny).
 - Vypnutí jednotlivých částí bez rollbacku (v `CONFIG` nové verze): `worker: false`, `history: false`,

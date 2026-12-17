@@ -11,12 +11,15 @@
    Index se stáhne až po kliknutí do vyhledávání (na stránce výsledků hned), rychlost webu neovlivní.
    3.4: index se zpracovává a prohledává ve Web Workeru (hlavní vlákno volné), výrobek před příslušenstvím,
    účelové dotazy, odkazy na ověřené kategorie, historie (jen se souhlasem), filtry stránky výsledků,
-   seznam materiálu pro firmy (search-v3-material.js, načte se až po otevření), ARIA. Viz docs/ROZVOJ-3.4.md. */
+   seznam materiálu pro firmy (search-v3-material.js, načte se až po otevření), ARIA. Viz docs/ROZVOJ-3.4.md.
+   3.4.1: otevřený panel i dialog seznamu leží nad cookie lištou Shoptetu (z-index 100000001), na mobilu
+   jinak zakrývala spodní položky a tlačítka; po zavření je lišta opět dostupná. Odpověď na dotaz odeslaný
+   před zavřením panelu (Escape, Tab, klik mimo) ho už znovu neotevře. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.4.0';
+  var VERSION = '3.4.1';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -1044,7 +1047,7 @@
   var A = CONFIG.accent;
   var css = '' +
     'html.psearch-on ' + CONFIG.hideSelector.split(',').join(',html.psearch-on ') + '{display:none!important}' +
-    '#psearch3{position:fixed;z-index:99999;background:#fff;color:#23272b;border:1px solid #d9dce0;border-radius:6px;' +
+    '#psearch3{position:fixed;z-index:100000010;background:#fff;color:#23272b;border:1px solid #d9dce0;border-radius:6px;' +
     'box-shadow:0 10px 28px rgba(35,39,43,.18);overflow-y:auto;font:inherit;font-size:14px;line-height:1.35;display:none}' +
     '#psearch3 a{color:inherit;text-decoration:none}' +
     '#psearch3 .ps-item{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:8px 12px;border-left:3px solid transparent}' +
@@ -1245,7 +1248,7 @@
   }
 
   // ===== UI =====
-  var activeInput = null, results = [], cursor = -1, lastQuery = '', idleTimer = null, lastTracked = '', lastTotal = 0, lastMissing = '', lastCorrected = '', lastPurpose = '';
+  var activeInput = null, results = [], cursor = -1, lastQuery = '', shut = 0, idleTimer = null, lastTracked = '', lastTotal = 0, lastMissing = '', lastCorrected = '', lastPurpose = '';
   var lastCats = [], hist = null, pasted = '';
   var fmt = function (n) {
     if (n == null) return '';
@@ -1332,6 +1335,7 @@
     place();
   }
   function close() {
+    shut++;                                            // odpověď na dotaz odeslaný před zavřením se už nevykreslí
     panel.style.display = 'none'; cursor = -1; expanded = false;
     if (activeInput) { activeInput.setAttribute('aria-expanded', 'false'); activeInput.removeAttribute('aria-activedescendant'); }
   }
@@ -1434,9 +1438,9 @@
 
   function expand() {
     if (!engine || !lastQuery) return;
-    var q = lastQuery;
+    var q = lastQuery, g = shut;
     ask(q, CONFIG.expandLimit).then(function (res) {
-      if (q !== lastQuery) return;
+      if (q !== lastQuery || g !== shut) return;
       render(q, res, true);
       track('naseptavac_vse', { search_term: q, pocet_vysledku: lastTotal });
     }, function () {});
@@ -1444,10 +1448,10 @@
 
   function showRest() {
     if (!engine || !restQuery) return;
-    var missing = lastMissing, rq = restQuery;
+    var missing = lastMissing, rq = restQuery, g = shut;
     lastQuery = rq;
     ask(rq, CONFIG.expandLimit).then(function (res) {
-      if (rq !== lastQuery) return;
+      if (rq !== lastQuery || g !== shut) return;
       render(rq, res, true, 'Na vaše přání zobrazujeme výsledky jen pro „' + esc(rq) + '“ (bez „' + esc(missing) + '“):');
       track('naseptavac_zbytek', { search_term: activeInput ? activeInput.value.trim() : rq, zbytek: rq, chybi: missing });
     }, function () {});
@@ -1502,11 +1506,12 @@
       panel.innerHTML = '<div class="ps-msg">Načítám produkty…</div>';
       open();
     }
+    var g = shut;
     ask(q).then(function (res) {
-      if (q !== lastQuery) return; // mezitím se psalo dál → starý výsledek se nevykreslí
+      if (q !== lastQuery || g !== shut) return; // mezitím se psalo dál nebo se panel zavřel (Escape, Tab, klik mimo)
       render(q, res);
       scheduleTrack(q);
-    }, function () { if (q === lastQuery) close(); });
+    }, function () { if (q === lastQuery && g === shut) close(); });
   }
 
   function attach(input) {
@@ -1521,17 +1526,23 @@
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-controls', 'psearch3');
     input.setAttribute('aria-expanded', 'false');
-    var t = null;
+    var t = null, escaped = false;
     input.addEventListener('focus', function () {
       activeInput = input;
       var v = input.value.trim(), wasReady = !!engine;
-      load().then(function () {
-        // první kliknutí do prázdného pole: nabídka (historie, seznam materiálu) až po načtení
-        if (!wasReady && document.activeElement === input && !input.value.trim()) renderHistory();
-      }, function () {});
       if (v.length >= CONFIG.minChars) run(input); else if (!v) renderHistory();
+      var g = shut;                                      // až po vykreslení (prázdná nabídka panel sama zavře)
+      load().then(function () {
+        // první kliknutí do prázdného pole: nabídka (historie, seznam materiálu) až po načtení – ne po Escape
+        if (!wasReady && g === shut && document.activeElement === input && !input.value.trim()) renderHistory();
+      }, function () {});
     });
-    input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { run(input); }, 60); });
+    input.addEventListener('input', function () {
+      clearTimeout(t);
+      // Escape v poli typu search (panel zavřený) pole vymaže → to je zavření, ne žádost o nabídku historie
+      if (escaped && !input.value.trim()) { escaped = false; return close(); }
+      t = setTimeout(function () { run(input); }, 60);
+    });
     // vložený víceřádkový text (seznam z Excelu, e-mailu) → nabídnout seznam materiálu místo jednoho dlouhého dotazu
     input.addEventListener('paste', function (e) {
       if (!CONFIG.material) return;
@@ -1547,6 +1558,8 @@
       open();
     });
     input.addEventListener('keydown', function (e) {
+      escaped = e.key === 'Escape';
+      if (e.key === 'Escape' || e.key === 'Tab') { clearTimeout(t); shut++; } // ani rozepsaný dotaz panel znovu neotevře
       if (panel.style.display !== 'block') return;
       if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(cursor + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(cursor - 1); }
