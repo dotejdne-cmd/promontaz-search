@@ -123,6 +123,15 @@ Otevření: vložení víceřádkového textu do vyhledávání (nabídne „Vyh
 - **Kopírovat seznam** (schránka) a **Poslat k nacenění**: text se vloží do konceptu formuláře /nacenit-material/
   (`sessionStorage pmq_draft_v1` – stejný mechanismus, jaký formulář používá sám; jméno a e-mail zůstanou),
   odesílá až zákazník. Ceny se do poptávky nevkládají.
+- **3.4.2 – nacenění na téže stránce.** Na /nacenit-material/ (odkaz „Vyhledat celý seznam materiálu“ v úvodu i
+  nad formulářem) se dřív po „Poslat k nacenění“ jen změnil `#poptavka`, dialog zůstal otevřený a „Text poptávky“
+  prázdný (reprodukováno na živém webu 3.4.1, desktop i Pixel 7). Teď: dialog se zavře, seznam se vloží do
+  `#pmq-message` (+ událost `input`, takže ho formulář sám uloží do konceptu), ručně psaný text zůstane a seznam
+  se připojí pod něj; opakované předání nahradí jen dříve vložený blok, ne text zákazníka. Vyplněná pole (jméno,
+  e-mail, téma, přílohy) se nemění, fokus jde do prvního prázdného z jméno / e-mail / PSČ. Zpráva se drží pod
+  limitem formuláře 5000 znaků (dlouhý seznam se zkrátí s poznámkou). **Nic se neodesílá** – odesílá zákazník.
+  Z jiné stránky beze změny: koncept + přechod na /nacenit-material/#poptavka. Původní tlačítka „Poptat
+  materiál“, témata a přílohy zůstávají. Vypnutí odkazů: `CONFIG.quoteLink = false`.
 - **Do košíku se nic nepřidává.** Shoptet má funkci `shoptet.cartShared.addToCart`, ale její chování s minimy,
   násobky, variantami a s „ProMontaz Cart Manager“ na stránce košíku nebylo možné ověřit bez zásahu do živého
   košíku – proto vypnuto. Doporučení: ověřit na testovací kopii e-shopu a pak doplnit tlačítko „Vložit do košíku“.
@@ -145,6 +154,22 @@ zaznamená po 1,5 s bez psaní, jednou za dotaz. Hodnoty: max 100 znaků, e-mail
 | `naseptavac_filtr` (nové) | search_term, filtr (skladem/vyrobce), hodnota | využití filtrů |
 | `seznam_materialu` (nové) | akce (otevreni, hledani, kopirovat, naceneni), radku, jiste, overit, nenalezeno | B2B: kolik seznamů, úspěšnost dohledání, kolik jde do nacenění |
 
+**Ověření 17. 12. 2026 (3.4.2).** Živý web má tag `gtag.js` (bez GTM): `gtag('config', 'G-3KY8CWHMHY',
+{groups: 'GA4'})` + Google Ads `AW-18229672463`; Shoptet své události posílá se `send_to: 'GA4'`. G-3KY8CWHMHY je
+jediný web stream property **541220075** („promontaz – Promontaz.cz“, ověřeno přes Admin API); property 541282741
+vrací 403 a živý tag do ní neposílá. **Do 3.4.1 v GA4 nebyla žádná událost `naseptavac_*` ani `seznam_materialu`**
+(10.–16. 12.: 0; události Shoptetu a Jardy ano): naše `gtag('event', …)` bez `send_to` šly jen do výchozí skupiny,
+tj. do Google Ads. Od 3.4.2 jde událost se `send_to` podle Shoptetu (`shoptet.config.googleAnalytics.route.ga4`,
+jinak měřicí ID z `gtag('config', 'G-…')`; ruční přepis `CONFIG.gaSendTo`). Test `tools/e2e.mjs` „události jdou
+do GA4“ (na 3.4.1 selže).
+
+**Zaregistrováno v 541220075** (žádné dřív neexistovaly; názvy událostí se neregistrují; `search_term` pokrývá
+vestavěná dimenze *Hledaný výraz* / Search term):
+- vlastní dimenze (událost): `chybi`, `oprava`, `ucel`, `kategorie`, `filtr`, `hodnota`, `akce`, `produkt`
+  (zobrazované názvy „Vyhledavani …“, bez diakritiky – Admin API ji v názvu nepřijímá);
+- vlastní metriky (standardní): `pozice`, `pocet_vysledku`, `radku`, `jiste`, `overit`, `nenalezeno`.
+Neregistrováno (malý užitek): `stranka`, `zbytek`. Data se v přehledech objeví až pro události po registraci.
+
 Jak použít: GA4 → Prozkoumat → volný formát, dimenze *Název události* × parametr (vlastní dimenze je třeba
 jednou zaregistrovat v Administrace → Vlastní definice). Týdně: `naseptavac_nic` (nejčastější → synonymum nebo
 chybějící sortiment), podíl `naseptavac_klik` na pozici 1–3, `seznam_materialu` hledani → naceneni (konverze B2B)
@@ -158,7 +183,10 @@ hlídá `checkIndex`: počet, úbytek, ceny, kontrolní dotazy → jinak se pone
 kategorie / obrázku / jednotky, duplicitní adresy, duplicitní kódy a EAN, neplatné EAN (kontrolní číslice GTIN),
 kód „-“, vypadlé kategorie, změna počtu produktů a velikosti indexu (> 20 % = upozornění).
 Stav 17. 12. 2026 (změřeno na živém indexu): 1 kód sdílený 13 produkty HASPL (VKS035035ZHDTXZZ01000),
-2 duplicitní EAN (Den Braven), neplatné EAN, 18 produktů bez obrázku, 9 bez jednotky, 1 kód „-“.
+2 duplicitní EAN (Den Braven), neplatné EAN, 18 produktů bez obrázku, 1 kód „-“. Podrobný soupis s adresami,
+správnými kódy z dodavatelských ceníků a tím, co je blokované: **`docs/KVALITA-DAT.md`**. „9 bez jednotky“ byly
+produkty s variantami pytel × paleta (jednotku index u variant záměrně nezapisuje) – od 3.4.2 se počítají zvlášť
+(`variantyBezJednotky`).
 
 ## 8. Vydání a rollback
 
@@ -175,3 +203,33 @@ Stav 17. 12. 2026 (změřeno na živém indexu): 1 kód sdílený 13 produkty HA
   pozice 0–9 položek pro Jardu beze změny).
 - Vypnutí jednotlivých částí bez rollbacku (v `CONFIG` nové verze): `worker: false`, `history: false`,
   `material: false`, `resultsPage: 'off'`.
+
+### 3.4.2 – nacenění na téže stránce, GA4, minifikace
+
+- Oprava předvyplnění na /nacenit-material/ (viz kap. 5) a směrování událostí do GA4 (kap. 6).
+- **Minifikace** (`release.mjs`): od verze `psearch.minifyFrom` (3.4.2) se zveřejněné skripty minifikují
+  nástrojem **terser 5.51.4** (přesná verze v `package.json`, `package-lock.json` s kontrolním součtem; instalace
+  `npm ci --ignore-scripts`). Nastavení `ecma: 5, safari10`, 2 průchody komprese, zkrácení názvů, bez komentářů;
+  hlavička `/*! ProMontaz vyhledávání <verze> | minifikováno: terser 5.51.4 | čitelný zdroj: … */` a mapa zdroje
+  `*.js.map` (s čitelnými zdroji, načte ji jen otevřený DevTools). Čitelné zdroje zůstávají v repu
+  (`search-v3.js`, `search-v3-material.js`, `versions/*`). Starší verze (3.1.0–3.4.1) se zveřejňují beze změny,
+  bajt po bajtu jako dřív. Sestavení je reprodukovatelné (test: dvě sestavení = stejné bajty).
+- Testy nad **zveřejněnými** soubory: jednotkové testy proti `search-v3-next.js` / `search-v3.js` z výstupu
+  `release.mjs`, `test/minify.test.mjs` (stejné výsledky čitelné × minifikované verze pro celou regresní sadu
+  a funkce seznamu materiálu), e2e `tools/e2e.mjs --dist DIR --entry search-v3-next.js` (Chromium, Firefox,
+  WebKit; worker i záloha bez workeru, mobil, cookie lišta, historie, #hash, seznam, nacenění).
+- Velikosti (bajty, gzip = přenos z GitHub Pages; brotli Pages neposílá):
+
+| soubor | 3.4.1 (čitelný) | 3.4.2 minifikovaný | gzip 3.4.1 → 3.4.2 |
+|---|---|---|---|
+| `search-v3.js` / `search-v3-next.js` | 111 298 / 110 119 | 58 489 | 36 512 → ≈ 20 500 (−44 %) |
+| `search-v3-material-*.js` | 26 600 | 20 293 | 9 508 → ≈ 8 220 (−14 %; 3.4.2 má víc kódu, proti čitelné 3.4.2 −26 %) |
+
+  (3.4.1 = změřeno na webu 17. 12. před nasazením; 3.4.2 = místní sestavení, po nasazení přeměřeno – viz report.)
+- **Rollback minifikace bez změny verze:** `psearch.minify: false` v `package.json` → všechno se zveřejní čitelně
+  (terser pak není potřeba). Rollback verze: `psearch.stable` = `3.4.1` a push do `main`, nebo Actions →
+  „Vyhledávací index“ → Run workflow → „rychle“.
+- **Položka v horním menu (Shoptet admin, ruční krok):** v administraci Shoptetu u horního menu (tam, kde je
+  položka „Poptat materiál“) přidat odkaz „Seznam materiálu“ s adresou `https://www.promontaz.cz/nacenit-material/#seznam-materialu`, vedle stávající
+  „Poptat materiál“ (ta zůstává). Skript odkaz s `#seznam-materialu` zachytí a otevře dialog; bez skriptu vede na
+  stránku nacenění. Skriptem se do menu nic nevkládá.

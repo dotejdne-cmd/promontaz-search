@@ -93,7 +93,9 @@ export function qualityReport(data, prev, { examples = 15 } = {}) {
   q.neplatnaCena = badPrice.length;
   q.bezKategorie = noCat.length;
   q.bezObrazku = noImg.length;
-  q.bezJednotky = items.filter(it => !it[10]).length;
+  // U produktu s variantami (it[8]) index jednotku záměrně nezapisuje (pytel × paleta mají různou), nejde o chybu dat.
+  q.bezJednotky = items.filter(it => !it[10] && !it[8]).length;
+  q.variantyBezJednotky = items.filter(it => !it[10] && it[8]).length;
   q.duplicitniEAN = dupEan.length;
   q.duplicitniKody = dupOther.length;
   q.neplatneEAN = badEan.length;

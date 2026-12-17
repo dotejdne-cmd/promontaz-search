@@ -40,6 +40,8 @@ test('kvalita dat: duplicitní kódy, neplatné EAN a ceny, vypadlé kategorie �
     ['Vrut 1', 'a/1/', 'i.png', 10, 0, 'K1 8591530100053 VKS035', 0],
     ['Vrut 2', 'a/2/', '', 0, 0, 'K2 8591530100054 VKS035', 0],
     ['Vrut 3', 'a/3/', 'i.png', null, 0, 'K3 -', 0],
+    ['Lepidlo – pytel / paleta', 'a/4/', 'i.png', 619, 0, 'L1 L1_PAL', 0, 1, 1, ''],
+    ['Vrut 5', 'a/5/', 'i.png', 10, 0, 'K5', 0, 1, 0, '', 'bal', '100 ks'],
   ] };
   const q = qualityReport(data, prev);
   assert.equal(q.souhrn.duplicitniKody, 1);
@@ -49,6 +51,8 @@ test('kvalita dat: duplicitní kódy, neplatné EAN a ceny, vypadlé kategorie �
   assert.equal(q.souhrn.bezCeny, 1);
   assert.equal(q.souhrn.kodPomlcka, 1);
   assert.equal(q.souhrn.bezObrazku, 1);
+  assert.equal(q.souhrn.bezJednotky, 3, 'Vrut 1–3 bez jednotky');
+  assert.equal(q.souhrn.variantyBezJednotky, 1, 'varianty pytel × paleta nejsou chyba jednotky');
   assert.deepEqual(q.priklady.vypadleKategorie, ['B (5)']);
   assert.ok(q.upozorneni.length >= 4);
   assert.deepEqual(data.items[1], ['Vrut 2', 'a/2/', '', 0, 0, 'K2 8591530100054 VKS035', 0], 'data se nemění');

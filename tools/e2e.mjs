@@ -2,6 +2,9 @@
 // Vše lokálně: vlastní server se stránkou napodobující Shoptet a snímkem skutečného indexu; žádný požadavek
 // na živý e-shop ani CDN (adresy produktů a obrázků se zachytí). Nic se neodesílá, nic se neobjednává.
 // Použití: node tools/e2e.mjs [--browsers chromium,firefox,webkit] [--js search-v3.js] [--only název]
+//          node tools/e2e.mjs --dist <výstup release.mjs> [--entry search-v3-next.js|search-v3.js]
+//            = testuje skutečně zveřejněné (minifikované) soubory: vstup se podává jako /search-v3.js,
+//              modul seznamu podle verze (search-v3-material-<v>.js) přímo z výstupu vydání
 // Konec s chybou (exit 1), když některý test selže; nedostupný prohlížeč se vypíše jako „nespuštěno“.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -16,6 +19,8 @@ const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? proces
 const jsFile = path.resolve(arg('--js', ROOT + '/search-v3.js'));
 const browsers = arg('--browsers', 'chromium').split(',');
 const only = arg('--only', '');
+const dist = arg('--dist', '') && path.resolve(arg('--dist', ''));
+const entry = arg('--entry', 'search-v3-next.js');
 const idx = JSON.stringify(loadCorpus());
 const idxGz = zlib.gzipSync(idx);
 
@@ -24,6 +29,23 @@ const PAGE = (body) => `<!doctype html><html lang="cs"><head><meta charset="utf-
 <title>Test</title><script>window.dataLayer=[];</script><script src="/search-v3.js" defer></script></head><body>
 <header><form action="/vyhledavani/" method="get" id="f"><input type="search" name="string" placeholder="Hledat" aria-label="Hledat"><button>Hledat</button></form></header>
 <main id="content">${body}</main></body></html>`;
+// Napodobenina stránky /nacenit-material/ podle živého webu (12/2026): tlačítka v úvodu (data-pmq-topic),
+// sekce #poptavka, formulář pmq – koncept pmq_draft_v1 se obnoví při načtení a uloží 400 ms po psaní (událost
+// input), témata přes a[data-pmq-topic]. Odeslání formuláře se jen zaznamená (window.__submitted), nikam nejde.
+const QUOTE_PAGE = `<h1>Nacenění</h1><section class="pm-demand__hero"><div class="pm-demand__actions">
+<a class="pm-demand__button" href="#poptavka" data-pmq-topic="obecna">Nechat nacenit materiál</a>
+<a class="pm-demand__button pm-demand__button--outline" href="#poptavka" data-pmq-topic="priloha">Poslat seznam nebo přílohu</a></div></section>
+<div style="height:1400px">obsah stránky</div>
+<section id="poptavka" class="pm-demand__form"><div class="pm-demand__form-heading"><h2>Pošlete nám rychlou poptávku</h2><ul class="pm-demand__form-list"><li>Materiál</li></ul></div>
+<form id="pmq-form" novalidate><input id="pmq-name" name="name"><input id="pmq-email" name="email" type="email"><input id="pmq-zip" name="zip">
+<textarea id="pmq-message" name="message" maxlength="5000"></textarea><input type="file" id="pmq-files" name="files"><button type="submit">Odeslat poptávku</button></form></section>
+<script>(function(){var E='pmq_draft_v1',u='obecna',Q=['name','email','zip','message'],f=document.getElementById('pmq-form'),v=function(k){return document.getElementById('pmq-'+k)};
+function S(){try{var e={topic:u};Q.forEach(function(k){e[k]=v(k).value});sessionStorage.setItem(E,JSON.stringify(e))}catch(x){}}
+try{var d=JSON.parse(sessionStorage.getItem(E)||'null');if(d){Q.forEach(function(k){typeof d[k]==='string'&&(v(k).value=d[k])});if(d.topic)u=d.topic}}catch(x){}
+window.__topic=function(){return u};
+f.addEventListener('input',function(){clearTimeout(S.t);S.t=setTimeout(S,400)});
+document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('a[data-pmq-topic]');if(t){u=t.getAttribute('data-pmq-topic');S()}});
+f.addEventListener('submit',function(e){e.preventDefault();window.__submitted=true});})();</script>`;
 function serve(req, res) {
   const u = new URL(req.url, 'http://x');
   let body = null, type = 'text/html; charset=utf-8';
@@ -34,9 +56,17 @@ function serve(req, res) {
     if (indexFail) { res.writeHead(500); return res.end(); }
     res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip', 'access-control-allow-origin': '*' });
     return res.end(idxGz);
-  } else if (u.pathname === '/search-v3.js') { body = fs.readFileSync(jsFile, 'utf8'); type = 'text/javascript'; }
-  else if (/^\/search-v3-material(-[\d.]+|-next)?\.js$/.test(u.pathname)) { body = fs.readFileSync(path.join(path.dirname(jsFile), 'search-v3-material.js'), 'utf8'); type = 'text/javascript'; }
-  else if (u.pathname === '/nacenit-material/') body = PAGE('<h1>Nacenění</h1><form id="pmq"><textarea id="pmq-message" name="message"></textarea></form><script>try{var d=JSON.parse(sessionStorage.getItem("pmq_draft_v1")||"null");if(d&&typeof d.message==="string")document.getElementById("pmq-message").value=d.message;window.__draft=d;}catch(e){}</script>');
+  } else if (u.pathname === '/search-v3.js') { body = fs.readFileSync(dist ? path.join(dist, entry) : jsFile, 'utf8'); type = 'text/javascript'; }
+  else if (/^\/search-v3-material(-[\d.]+|-next)?\.js$/.test(u.pathname)) {
+    const f = dist ? path.join(dist, path.basename(u.pathname)) : path.join(path.dirname(jsFile), 'search-v3-material.js');
+    if (fs.existsSync(f)) { body = fs.readFileSync(f, 'utf8'); type = 'text/javascript'; }
+  }
+  else if (u.pathname === '/nacenit-material/') body = PAGE(QUOTE_PAGE);
+  // Měření jako na živém webu (12/2026): GA4 jen ve skupině „GA4“, Google Ads ve výchozí skupině, nic se neodesílá.
+  else if (u.pathname === '/ga4/' || u.pathname === '/ga4-bez-shoptetu/') body = PAGE('<h1>GA4</h1>').replace('<script>window.dataLayer=[];</script>',
+    '<script>window.dataLayer=[];function gtag(){dataLayer.push(arguments)}gtag("consent","default",{analytics_storage:"denied"});' +
+    'gtag("js",new Date());gtag("config","G-TEST123",{groups:"GA4",send_page_view:false});gtag("config","AW-1",{});' +
+    (u.pathname === '/ga4/' ? 'var shoptet={config:{googleAnalytics:{isGa4Enabled:true,route:{ua:"UA",ga4:"GA4"}}}};' : '') + '</script>');
   if (body == null) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': type });
   res.end(body);
@@ -226,6 +256,20 @@ const TESTS = {
     ok(!errors.length, 'chyby: ' + errors.join(' | '));
     await ctx.close();
   },
+  async 'analytika: události jdou do GA4 (send_to jako Shoptet), ne jen do výchozí skupiny Google Ads'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev);
+    for (const [url, to] of [['/ga4/', 'GA4'], ['/ga4-bez-shoptetu/', 'G-TEST123']]) {
+      await page.goto(BASE + url);
+      await typeQuery(page, 'montážní pěna');
+      await sleep(1800);
+      const ev = await page.evaluate(() => window.dataLayer.map(a => Array.from(a)).filter(a => a[0] === 'event' && /^naseptavac/.test(a[1])));
+      ok(ev.length >= 1, url + ': žádná událost našeptávače');
+      ok(ev.every(a => a[2] && a[2].send_to === to), url + ': čekáno send_to=' + to + ': ' + JSON.stringify(ev));
+      ok(ev.some(a => a[1] === 'naseptavac_hledani' && a[2].search_term === 'montážní pěna'), url + ': chybí hledání: ' + JSON.stringify(ev));
+    }
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
   async 'dlouhý vložený text a dvojí vložení skriptu'(b, dev) {
     const { ctx, page, errors } = await newPage(b, dev);
     await page.goto(BASE + '/dvakrat/');
@@ -295,11 +339,17 @@ const TESTS = {
     ok(/Orientační součet s DPH/.test(await page.$eval('.psm-sum', x => x.textContent)), 'chybí orientační součet');
     await page.click('.psm-copy');
     await page.waitForFunction(() => /schránce|nepovolil/.test((document.querySelector('.psm-msg') || {}).textContent || ''), null, { timeout: 5000 });
-    // předání do nacenění: jen předvyplnění, nic se neodesílá
-    await Promise.all([page.waitForURL(/nacenit-material/), page.click('.psm-quote')]);
+    // předání do nacenění z jiné stránky: jen předvyplnění, nic se neodesílá; rozepsaný koncept formuláře
+    // (jméno, vlastní text zprávy) zůstane
+    await page.evaluate(() => sessionStorage.setItem('pmq_draft_v1', JSON.stringify({ topic: 'obecna', name: 'Jan Zkušební', message: 'Termín do pátku, doprava Brno.' })));
+    await Promise.all([page.waitForURL(/nacenit-material\/#poptavka/), page.click('.psm-quote')]);
     const msg = await page.$eval('#pmq-message', x => x.value);
     ok(/Prosím o nacenění materiálu/.test(msg) && /NENALEZENO: xyzzy/.test(msg) && /250 m/.test(msg), 'text poptávky: ' + msg);
+    ok(/^Termín do pátku, doprava Brno\.\n\nProsím o nacenění materiálu/.test(msg), 'vlastní text zprávy se ztratil: ' + msg.slice(0, 120));
+    ok(await page.$eval('#pmq-name', x => x.value) === 'Jan Zkušební', 'jméno z konceptu se ztratilo');
+    ok(await page.evaluate(() => window.__topic()) === 'obecna', 'téma zvolené zákazníkem se změnilo');
     ok(!/Kč/.test(msg), 'do poptávky nepatří ceny');
+    ok(!(await page.evaluate(() => window.__submitted)), 'formulář se nesmí odeslat sám');
     ok(!reqs.length, 'odeslán požadavek: ' + reqs.join(', '));
     const dl = await page.evaluate(() => JSON.stringify(window.dataLayer || []));
     ok(!/vrut|cyky|xyzzy/i.test(dl), 'obsah seznamu nesmí do analytiky');
@@ -314,6 +364,7 @@ const TESTS = {
     ok(await page.$eval('.psm', x => x.getAttribute('role') + x.getAttribute('aria-modal')) === 'dialogtrue', 'dialog ARIA');
     await page.keyboard.press('Escape');
     ok(await page.$eval('.psm-back', x => x.style.display) === 'none', 'Escape nezavřel');
+    ok(await page.evaluate(() => location.hash) === '', '#seznam-materialu zůstal v adrese (obnovení stránky by dialog znovu otevřelo)');
     // po vyhledání zmizí tlačítko „Vyhledat položky“ – fokus musí zůstat v dialogu a Escape fungovat dál
     await page.evaluate(() => { location.hash = ''; location.hash = 'seznam-materialu'; });
     await page.waitForFunction(() => document.querySelector('.psm-back').style.display === 'flex', null, { timeout: 10000 });
@@ -328,6 +379,59 @@ const TESTS = {
     ok(await inDlg(), 'Shift+Tab vede mimo dialog');
     await page.keyboard.press('Escape');
     ok(await page.$eval('.psm-back', x => x.style.display) === 'none', 'Escape po vyhledání nezavřel');
+    ok(!errors.length, 'chyby: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'nacenění na téže stránce: odkaz, dialog se zavře, seznam ve zprávě, ruční pole zůstanou'(b, dev) {
+    const { ctx, page, errors } = await newPage(b, dev);
+    const reqs = [];
+    page.on('request', r => { if (r.method() !== 'GET') reqs.push(r.method() + ' ' + r.url()); });
+    await page.goto(BASE + '/nacenit-material/');
+    // viditelné vstupy do seznamu; původní tlačítka (témata, přílohy) zůstávají
+    await page.waitForSelector('.pm-demand__actions .psearch-matlink', { timeout: 10000 });
+    ok(await page.locator('.pm-demand__actions .psearch-matlink').isVisible(), 'odkaz v úvodu není vidět');
+    ok(await page.locator('#poptavka .psearch-matlink-note a').isVisible(), 'odkaz u formuláře není vidět');
+    ok(await page.locator('.psearch-matlink').count() === 2, 'odkazy vloženy vícekrát');
+    ok(await page.locator('a[data-pmq-topic]').count() === 2 && await page.locator('#pmq-files').count() === 1, 'původní tlačítka nebo přílohy chybí');
+    // zákazník už něco vyplnil ručně
+    await page.fill('#pmq-name', 'Jan Zkušební');
+    await page.fill('#pmq-message', 'Termín do pátku, doprava Brno.');
+    await page.click('#poptavka .psearch-matlink-note a');
+    await page.waitForSelector('#psm-in', { state: 'visible', timeout: 15000 });
+    await page.fill('#psm-in', '50 ks vrut 6x120\nCYKY-J 3x2,5 100 m\nxyzzy neexistuje 999');
+    await page.click('.psm-go');
+    await page.waitForFunction(() => document.querySelectorAll('.psm-item').length === 3 && !document.querySelector('.psm-prog'), null, { timeout: 15000 });
+    await page.click('.psm-quote');
+    await page.waitForFunction(() => document.querySelector('.psm-back').style.display === 'none', null, { timeout: 5000 }).catch(() => {});
+    const st = await page.evaluate(() => ({ dlg: document.querySelector('.psm-back').style.display, hash: location.hash, path: location.pathname, msg: document.getElementById('pmq-message').value,
+      name: document.getElementById('pmq-name').value, focus: document.activeElement && document.activeElement.id, top: Math.round(document.getElementById('poptavka').getBoundingClientRect().top),
+      bottom: Math.round(document.getElementById('poptavka').getBoundingClientRect().bottom), vh: innerHeight }));
+    ok(st.dlg === 'none', 'dialog zůstal otevřený');
+    ok(st.path === '/nacenit-material/' && st.hash === '#poptavka', 'adresa: ' + st.path + st.hash);
+    ok(/^Termín do pátku, doprava Brno\.\n\nProsím o nacenění materiálu:\n1\. 50 ks/.test(st.msg) && /CYKY-J 3x2,5/.test(st.msg) && /NENALEZENO: xyzzy/.test(st.msg), 'zpráva: ' + st.msg.slice(0, 200));
+    ok(!/Kč/.test(st.msg), 'do poptávky nepatří ceny');
+    ok(st.name === 'Jan Zkušební', 'ručně vyplněné jméno se změnilo: ' + st.name);
+    ok(st.focus === 'pmq-email', 'fokus má být na prvním nevyplněném povinném poli, je: ' + st.focus);
+    ok(st.top < st.vh * 0.8 && st.bottom > 0, 'formulář není v zorném poli: top=' + st.top + ' bottom=' + st.bottom + ' vh=' + st.vh);
+    // formulář si koncept uloží sám (událost input) – po obnovení stránky se seznam neztratí
+    // (formulář ukládá 400 ms po události input; náš zápis konceptu může přijít dřív – čeká se na uložení formulářem)
+    await page.waitForFunction(() => { const d = JSON.parse(sessionStorage.getItem('pmq_draft_v1') || '{}'); return /Prosím o nacenění materiálu/.test(d.message || '') && d.name !== undefined; }, null, { timeout: 3000 }).catch(() => {});
+    const draft = await page.evaluate(() => JSON.parse(sessionStorage.getItem('pmq_draft_v1')));
+    ok(draft.name === 'Jan Zkušební' && /Termín do pátku/.test(draft.message), 'koncept: ' + JSON.stringify(draft).slice(0, 160));
+    // druhé předání (upravený seznam): předchozí vložený seznam se nahradí, vlastní text zůstane jednou
+    await page.click('.pm-demand__actions .psearch-matlink');
+    await page.waitForFunction(() => document.querySelector('.psm-back').style.display === 'flex', null, { timeout: 10000 });
+    ok(/50 ks vrut 6x120/.test(await page.$eval('#psm-in', x => x.value)), 'znovu otevřený dialog nemá poslední seznam');
+    await page.fill('#psm-in', '10 ks jistič B16');
+    await page.click('.psm-go');
+    await page.waitForFunction(() => document.querySelectorAll('.psm-item').length === 1 && !document.querySelector('.psm-prog'), null, { timeout: 15000 });
+    await page.click('.psm-quote');
+    const msg2 = await page.$eval('#pmq-message', x => x.value);
+    ok((msg2.match(/Prosím o nacenění materiálu/g) || []).length === 1 && /jistič/i.test(msg2) && !/CYKY/.test(msg2), 'opakované předání: ' + msg2.slice(0, 200));
+    ok((msg2.match(/Termín do pátku/g) || []).length === 1, 'vlastní text zdvojen nebo ztracen');
+    ok(!(await page.evaluate(() => window.__submitted)) && !reqs.length, 'nic se nesmí odeslat: ' + reqs.join(', '));
+    const dl = await page.evaluate(() => JSON.stringify(window.dataLayer || []));
+    ok(!/vrut|cyky|xyzzy|jistič|Zkušební|Brno/i.test(dl), 'obsah seznamu ani údaje z formuláře nesmí do analytiky');
     ok(!errors.length, 'chyby: ' + errors.join(' | '));
     await ctx.close();
   },
@@ -367,6 +471,18 @@ const TESTS = {
     ok(!errors.length, 'chyby: ' + errors.join(' | '));
     await ctx.close();
   },
+  async 'záloha bez workeru (starý prohlížeč, zákaz workerů): vyhledávání v hlavním vlákně'(b, dev) {
+    for (const init of ['window.Worker = undefined;', 'window.Worker = function () { throw new Error("worker-src zakázán"); };']) {
+      const { ctx, page, errors } = await newPage(b, dev, { init });
+      await page.goto(BASE + '/');
+      await typeQuery(page, 'jističe');
+      ok(await page.evaluate(() => window.__psearch3Engine) === 'main', 'nepoužila se záloha v hlavním vlákně: ' + init);
+      const first = await page.locator('#psearch3 .ps-item .ps-name').first().textContent();
+      ok(/^Jistič/.test(first) && await page.locator('#psearch3 .ps-item').count() >= 5, 'výsledky bez workeru: ' + first);
+      ok(!errors.length, 'chyby: ' + errors.join(' | '));
+      await ctx.close();
+    }
+  },
   async 'mobil: panel v šířce obrazovky, dost velké cíle dotyku'(b, dev) {
     if (!dev.isMobile && !(dev.viewport && dev.viewport.width < 500)) return 'jen mobil';
     const { ctx, page, errors } = await newPage(b, dev);
@@ -404,6 +520,7 @@ for (const name of browsers) {
   await browser.close();
 }
 srv.close();
+console.log('Testováno: ' + (dist ? path.join(dist, entry) + ' (zveřejněný výstup vydání)' : jsFile));
 for (const r of results) console.log(r[0].padEnd(18), r[1].padEnd(62), r[2]);
 console.log(failed ? `\n${failed} testů selhalo` : '\nvše v pořádku');
 process.exit(failed ? 1 : 0);

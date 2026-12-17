@@ -14,12 +14,16 @@
    seznam materiálu pro firmy (search-v3-material.js, načte se až po otevření), ARIA. Viz docs/ROZVOJ-3.4.md.
    3.4.1: otevřený panel i dialog seznamu leží nad cookie lištou Shoptetu (z-index 100000001), na mobilu
    jinak zakrývala spodní položky a tlačítka; po zavření je lišta opět dostupná. Odpověď na dotaz odeslaný
-   před zavřením panelu (Escape, Tab, klik mimo) ho už znovu neotevře. */
+   před zavřením panelu (Escape, Tab, klik mimo) ho už znovu neotevře.
+   3.4.2: seznam materiálu otevřený přímo na stránce nacenění vloží seznam do formuláře na téže stránce (dřív se
+   jen změnil #hash a zpráva zůstala prázdná); ručně psaný text a vyplněná pole zůstávají; na stránce nacenění
+   viditelný odkaz „Vyhledat celý seznam materiálu“. Zveřejněné skripty jsou minifikované (release.mjs).
+   Události analytiky jdou se send_to do GA4 jako události Shoptetu (dřív bez send_to jen do Google Ads). */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.4.1';
+  var VERSION = '3.4.2';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -49,6 +53,8 @@
     // data-psearch-material, položka v panelu po kliknutí do prázdného pole. false = vypnuto.
     material: true,
     quoteUrl: '/nacenit-material/',        // formulář nacenění (předvyplní se text, odesílá zákazník)
+    quoteLink: true,                       // na stránce nacenění viditelný odkaz „Vyhledat celý seznam materiálu“
+    gaSendTo: '',                          // cíl událostí GA4 (send_to); '' = jako Shoptet (route GA4), jinak měřicí ID z gtag config
     // malý náhled 100×100 místo originálu (Shoptet CDN); když neexistuje, použije se původní obrázek
     thumb: function (url) { return url.replace(/\/user\/shop\/(orig|big|detail)\//, '/user/shop/related/'); },
     // Synonyma (od 3.3 i víceslovná). Klíč → alternativy, směrové: slang/zkratka → odborný název.
@@ -1079,6 +1085,8 @@
     '#psearch3 .ps-x:hover{color:#23272b;background:#f4f5f6}' +
     '#psearch3 .ps-clear{display:block;width:100%;padding:9px 12px;border:0;border-top:1px solid #eceef0;background:#f7f8f9;font:inherit;font-size:13px;color:#6b7177;text-align:left;cursor:pointer}' +
     '#psearch3 .ps-clear.on,#psearch3 .ps-clear:hover{color:#23272b;background:#eceef0}' +
+    '.psearch-matlink-note{margin:14px 0 0;padding:12px 16px;background:#fff7ef;border-left:4px solid ' + A + ';border-radius:5px}' +
+    '.psearch-matlink-note a{font-weight:700}' +
     '#psearch3 .ps-mat{display:block;width:100%;padding:10px 12px;border:0;border-top:1px solid #eceef0;background:#fff;font:inherit;font-size:13px;color:#23272b;text-align:left;cursor:pointer}' +
     '#psearch3 .ps-mat b{color:' + A + '}' +
     '#psearch3 .ps-mat.on,#psearch3 .ps-mat:hover{background:#fff6ec}' +
@@ -1238,12 +1246,30 @@
       .replace(/\+\d[\d ]{8,15}\d/g, '[tel]')
       .replace(/(^|[^\d])\d{3} \d{3} \d{3}(?![\d])/g, '$1[tel]');
   }
+  // Kam událost poslat. Shoptet zapojuje GA4 jako skupinu: gtag('config', 'G-…', {groups: 'GA4'}) a své události
+  // posílá se send_to: 'GA4' (shoptet.config.googleAnalytics.route.ga4). Událost bez send_to jde jen do výchozí
+  // skupiny (tam je Google Ads), do GA4 nedorazí – ověřeno 17. 12. 2026: za 7 dní 0 událostí naseptavac_* v GA4.
+  function gaRoute() {
+    if (CONFIG.gaSendTo) return CONFIG.gaSendTo;
+    try {
+      var ga = window.shoptet && window.shoptet.config && window.shoptet.config.googleAnalytics;
+      if (ga && ga.route && typeof ga.route.ga4 === 'string' && ga.route.ga4 && ga.isGa4Enabled !== false) return ga.route.ga4;
+      var dl = window.dataLayer || [];
+      for (var i = 0; i < dl.length; i++) {
+        var c = dl[i];
+        if (c && c[0] === 'config' && /^G-[A-Z0-9]+$/.test(c[1])) return c[1];
+      }
+    } catch (e) {}
+    return '';
+  }
   function track(name, params) {
     params = params || {};
     for (var k in params) if (typeof params[k] === 'string') params[k] = cleanTerm(params[k]);
     try {
-      if (typeof window.gtag === 'function') window.gtag('event', name, params);
-      else (window.dataLayer = window.dataLayer || []).push(Object.assign({ event: name }, params));
+      if (typeof window.gtag === 'function') {
+        var to = gaRoute();
+        window.gtag('event', name, to ? Object.assign({ send_to: to }, params) : params);
+      } else (window.dataLayer = window.dataLayer || []).push(Object.assign({ event: name }, params));
     } catch (e) {}
   }
 
@@ -1650,6 +1676,32 @@
     });
     if (location.hash === '#seznam-materialu') openMaterial();
     window.addEventListener('hashchange', function () { if (location.hash === '#seznam-materialu') openMaterial(); });
+    quoteLinks();
+  }
+  // Stránka nacenění: vstup do seznamu materiálu vedle stávajících tlačítek (původní odkazy, témata i přílohy
+  // formuláře zůstávají beze změny). Jen když stránka má očekávané části; nic se nepřesouvá ani neskrývá.
+  function quoteLinks() {
+    if (!CONFIG.quoteLink) return;
+    try { if (new URL(CONFIG.quoteUrl, location.href).pathname.replace(/\/+$/, '') !== location.pathname.replace(/\/+$/, '')) return; } catch (e) { return; }
+    if (document.querySelector('.psearch-matlink')) return;
+    var LABEL = 'Vyhledat celý seznam materiálu';
+    var link = function (cls) {
+      var a = document.createElement('a');
+      a.href = '#seznam-materialu'; a.setAttribute('data-psearch-material', ''); a.className = cls; a.textContent = LABEL;
+      return a;
+    };
+    var acts = document.querySelector('.pm-demand__actions');
+    if (acts) acts.appendChild(link('pm-demand__button pm-demand__button--outline psearch-matlink'));
+    var head = document.querySelector('#poptavka .pm-demand__form-heading');
+    if (head) {
+      var p = document.createElement('p');
+      p.className = 'psearch-matlink-note';
+      var b = document.createElement('strong'); b.textContent = 'Delší seznam položek? ';
+      p.appendChild(b);
+      p.appendChild(link('psearch-matlink'));
+      p.appendChild(document.createTextNode(' – dohledáme produkty v e-shopu, zkontrolujete množství a seznam vložíme do zprávy níže.'));
+      head.appendChild(p);
+    }
   }
 
   // ===== STRÁNKA VÝSLEDKŮ /vyhledavani/ =====

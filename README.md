@@ -139,3 +139,16 @@ Podrobně (měření, škálování, náklady, analytika, rollback): **`docs/ROZ
 - panel: odpověď na dotaz odeslaný před zavřením (Escape, Tab, klik mimo) panel znovu neotevře; Escape, kterým
   prohlížeč vymaže pole typu search, neotevře nabídku historie (regrese 3.4.0).
 - Rollback: `psearch.stable` = `3.4.0` (nebo `3.3.2`) a push do `main`.
+
+## 3.4.2 (12/2026) – nacenění na téže stránce, GA4, minifikace
+Podrobně: `docs/ROZVOJ-3.4.md` (kap. 5, 6, 8) a `docs/KVALITA-DAT.md` (soupis chyb dat k opravě v Shoptetu).
+- **seznam materiálu na /nacenit-material/**: „Poslat k nacenění“ zavře dialog a vloží seznam do „Text poptávky“
+  na téže stránce (dřív jen `#poptavka` a prázdná zpráva); ruční text a vyplněná pole zůstanou, nic se neodesílá.
+  Na stránce nacenění je viditelný odkaz „Vyhledat celý seznam materiálu“ (`CONFIG.quoteLink`).
+- **GA4**: události jdou se `send_to` do GA4 jako události Shoptetu (dřív jen do výchozí skupiny = Google Ads,
+  v GA4 jich bylo 0); vlastní dimenze a metriky zaregistrované v property 541220075 (G-3KY8CWHMHY).
+- **minifikace** zveřejněných skriptů (terser 5.51.4, přesná verze + `package-lock.json`, mapy zdroje): hlavní
+  skript ~36,5 → ~20,5 kB gzip. Čitelné zdroje v repu, starší verze se zveřejňují beze změny.
+  Vypnutí: `psearch.minify: false`. Před `release.mjs` / testy: `npm ci --ignore-scripts`.
+- kontrola kvality: produkty s variantami pytel × paleta už nejsou „bez jednotky“ (`variantyBezJednotky`).
+- Rollback: `psearch.stable` = `3.4.1` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.

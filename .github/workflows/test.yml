@@ -18,21 +18,43 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # připnuté nástroje (terser) přesně podle package-lock.json, bez instalačních skriptů
+      - run: npm ci --ignore-scripts
       - run: node --test test/*.test.mjs
       - name: Srovnání se stabilní verzí (selže při zhoršení)
         run: node tools/porovnani.mjs
       - run: node -e "require('./search.js'); require('./search-v2.js'); require('./search-v3.js')"
       - run: node release.mjs /tmp/vydani && node -e "require('/tmp/vydani/search-v3.js'); require('/tmp/vydani/search-v3-next.js')"
+      # stejné testy jádra a seznamu nad skutečně zveřejněnými (minifikovanými) soubory
+      - name: Testy nad zveřejněnými soubory (zkušební i stabilní)
+        run: |
+          PSEARCH_V3=/tmp/vydani/search-v3-next.js PSEARCH_MAT=/tmp/vydani/search-v3-material-next.js node --test test/search.test.mjs test/dotazy.test.mjs test/ux.test.mjs test/material.test.mjs
+          PSEARCH_V3=/tmp/vydani/search-v3.js node --test test/search.test.mjs test/dotazy.test.mjs
+      - name: Velikosti zveřejněných skriptů
+        run: node -e "const r=require('/tmp/vydani/release.json'); console.log(JSON.stringify(r.minifikace||'bez minifikace',null,1))"
 
   # Prohlížečové testy (desktop + mobilní emulace) v Chromiu, Firefoxu a WebKitu – lokální server, žádný živý web.
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm i --no-save --no-package-lock playwright
+      - run: npm ci --ignore-scripts
+      - run: npm i --no-save --no-package-lock --ignore-scripts playwright
       - run: npx playwright install --with-deps chromium firefox webkit
-      - run: node tools/e2e.mjs --browsers chromium,firefox,webkit
+      - run: node release.mjs /tmp/vydani
+      # zkušební verze tak, jak se zveřejní (minifikovaná), ve všech prohlížečích
+      - name: e2e – zveřejněný search-v3-next.js
+        run: node tools/e2e.mjs --browsers chromium,firefox,webkit --dist /tmp/vydani --entry search-v3-next.js
+      # stabilní soubor pro zákazníky (kanál + stable); když je stable starší verze, je to dříve otestovaný soubor
+      - name: e2e – zveřejněný search-v3.js (stabilní)
+        run: |
+          STABLE=$(node -p "require('./package.json').psearch.stable"); REPO=$(node -p "require('./search-v3.js').VERSION")
+          if [ "$STABLE" = "$REPO" ]; then node tools/e2e.mjs --browsers chromium,firefox,webkit --dist /tmp/vydani --entry search-v3.js
+          else echo "stable $STABLE ≠ repo $REPO: search-v3.js je beze změny dříve otestovaná verze – přeskočeno"; fi
+      # čitelný zdroj z repozitáře (ladění; zveřejněné soubory testují kroky výše)
+      - name: e2e – čitelný zdroj (Chromium)
+        run: node tools/e2e.mjs --browsers chromium

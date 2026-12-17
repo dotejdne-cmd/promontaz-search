@@ -100,7 +100,7 @@ async function publishPrevious(reason) {
   }
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(prev));
-  const rel = writeRelease(OUT);
+  const rel = await writeRelease(OUT);
   writeStatus({ stav: 'zaloha', duvod: reason, produktu: prev.items.length, vyrazeno: removed, indexBuilt: prev.built });
   console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo; index = minulý (${prev.built}), vyřazeno z mapy webu: ${removed}`);
 }
@@ -358,7 +358,7 @@ async function build() {
     kvalita = qr.souhrn;
     for (const w of qr.upozorneni) warn(`Kvalita dat: ${w}`);
   } catch (e) { console.warn(`Kontrola kvality selhala: ${e.message}`); }
-  const rel = writeRelease(OUT);   // search-v3.js = stabilní verze (package.json), search-v3-next.js = repo
+  const rel = await writeRelease(OUT);   // search-v3.js = stabilní verze (package.json), search-v3-next.js = repo
   console.log(`Vydání: search-v3.js = ${rel.stable}, search-v3-next.js = repo`);
   const kb = Math.round(fs.statSync(path.join(OUT, 'index.json')).size / 1024);
   writeStatus({ stav: 'ok', produktu: items.length, zFeedu: fromFeed, prevzato: carried, prevzatoVyprselo: carryExpired, indexBuilt: data.built, kB: kb, kvalita });
