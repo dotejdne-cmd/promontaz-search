@@ -105,6 +105,10 @@ const TESTS = {
     await page.keyboard.press('Escape');
     ok(await page.$eval('#psearch3', p => p.style.display) === 'none', 'Escape nezavřel panel');
     ok(await page.$eval('input[name=string]', i => i.value) === 'vruty', 'Escape smazal dotaz');
+    // druhý Escape: pole typu search ho prohlížeč může vymazat – to je zavření, nabídka historie se nesmí otevřít
+    await page.keyboard.press('Escape');
+    await sleep(500);
+    ok(await page.$eval('#psearch3', p => p.style.display) === 'none', 'druhý Escape otevřel panel');
     await typeQuery(page, 'vruty');
     await page.keyboard.press('Tab');
     ok(await page.$eval('#psearch3', p => p.style.display) === 'none', 'Tab nezavřel panel');
@@ -350,8 +354,14 @@ const TESTS = {
     // fokus se vrací do pole hledání (to může panel znovu otevřít – v pořádku, je to otevřená vrstva); po zavření
     // panelu i dialogu musí být lišta opět nahoře (souhlas zůstává dosažitelný)
     ok(await page.evaluate(() => document.activeElement && document.activeElement.name) === 'string', 'fokus se po zavření dialogu nevrátil do pole hledání');
-    if (await page.evaluate(() => document.getElementById('psearch3').style.display === 'block')) await page.keyboard.press('Escape');
-    ok(await page.evaluate(() => document.getElementById('psearch3').style.display !== 'block'), 'panel se Escapem nezavřel');
+    // vrácený fokus spustí dotaz „jističe“; Escape panel zavře a pozdější odpověď workeru ho znovu neotevře
+    await page.keyboard.press('Escape');
+    await sleep(800);
+    ok(await page.evaluate(() => document.getElementById('psearch3').style.display !== 'block'), 'panel se po Escape znovu otevřel');
+    // deterministicky: Escape ve stejném okamžiku jako fokus (odpověď ještě nedorazila)
+    await page.evaluate(() => { const i = document.querySelector('input[name=string]'); i.blur(); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
+    await sleep(800);
+    ok(await page.evaluate(() => document.getElementById('psearch3').style.display !== 'block'), 'opožděná odpověď otevřela zavřený panel');
     const barTop = await page.evaluate(() => { const r = document.querySelector('.siteCookies').getBoundingClientRect(); const h = document.elementFromPoint(r.left + 20, r.top + 10); return (h && h.closest('.siteCookies')) ? true : (h && (h.id + '.' + h.className + ' ' + (document.getElementById('psearch3') || {}).style.display + ' ' + (document.activeElement || {}).tagName)); });
     ok(barTop === true, 'cookie lišta po zavření panelu i dialogu není nahoře: ' + barTop);
     ok(!errors.length, 'chyby: ' + errors.join(' | '));

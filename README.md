@@ -136,4 +136,6 @@ Podrobně (měření, škálování, náklady, analytika, rollback): **`docs/ROZ
   na živém mobilu (Pixel 7) zakrývala spodní položky panelu (kategorie, „Zobrazit vše“) a tlačítka
   „Poslat k nacenění“ / „Kopírovat seznam“, dokud zákazník neodklikl souhlas. Po zavření je lišta opět nahoře.
 - dialog seznamu: po vyhledání (zmizí tlačítko „Vyhledat položky“) zůstane fokus v dialogu, Escape i Tab fungují.
+- panel: odpověď na dotaz odeslaný před zavřením (Escape, Tab, klik mimo) panel znovu neotevře; Escape, kterým
+  prohlížeč vymaže pole typu search, neotevře nabídku historie (regrese 3.4.0).
 - Rollback: `psearch.stable` = `3.4.0` (nebo `3.3.2`) a push do `main`.
