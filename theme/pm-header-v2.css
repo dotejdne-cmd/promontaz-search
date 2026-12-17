@@ -1,0 +1,20 @@
+/* PM-HEADER-V2 START */
+/* PM-V2-1 START hledání */
+#header #formSearchForm .search-input{border:1.5px solid #e4e4e4;border-radius:12px!important;transition:border-color .15s,box-shadow .15s}#header #formSearchForm:focus-within .search-input{border-color:#f2800f;box-shadow:0 0 0 3px rgba(242,128,15,.15);outline:0}#header #formSearchForm .search-input[aria-expanded=true]{border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}#header #formSearchForm .btn{background-color:#f2800f!important;border-color:#f2800f!important;border-radius:0 12px 12px 0!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1d20' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 21 21'/%3E%3C/svg%3E")!important}#header #formSearchForm .search-input[aria-expanded=true]~.btn{border-bottom-right-radius:0!important}#header #formSearchForm .btn:hover,#header #formSearchForm .btn:active{background-color:#d96f08!important;border-color:#d96f08!important}@media(min-width:768px){#header #formSearchForm::before{display:none}#header #formSearchForm .search-input{padding-left:16px;padding-right:100px;text-overflow:ellipsis}#header #formSearchForm .btn{top:6px;right:6px;width:auto;min-width:88px;height:44px;min-height:44px;padding:0 10px;border:0!important;border-radius:8px!important;background-image:none!important;color:#1a1d20!important;font-size:14px;font-weight:700;line-height:44px;letter-spacing:.04em}#header #formSearchForm .search-input[aria-expanded=true]~.btn{border-bottom-right-radius:8px!important}}@media(min-width:992px){#header #formSearchForm .search-input{padding-left:20px;padding-right:132px}#header #formSearchForm .btn{min-width:112px;padding:0 14px;font-size:15px}}
+/* PM-V2-1 END */
+/* PM-V2-2 START přihlášení a košík */
+.top-navigation-tools .responsive-tools a[data-target=login]::after,.top-navigation-tools .responsive-tools a.project-phone::after{content:"";position:absolute;inset:-10px -8px}#header .cart-count:focus-visible{outline:3px solid #f2800f;outline-offset:-3px}#header .cart-count>i[data-testid=headerCartCount]{background-color:#f2800f;border-color:#fff;color:#1a1d20;font-weight:800}@media(min-width:768px){#header .navigation-buttons .top-nav-button,#header .navigation-buttons .cart-count{border:0}#header .navigation-buttons .top-nav-button:hover::before,#header .navigation-buttons .cart-count:hover::before{color:#f2800f}}
+/* PM-V2-2 END */
+/* PM-V2-3 START panel našeptávače (jen vzhled; polohu a výšku dál počítá skript vyhledávače) */
+#psearch3{border:1.5px solid #f2800f;border-top-width:0;border-radius:0 0 12px 12px;box-shadow:0 14px 28px rgba(31,33,37,.14);margin-top:-6px;overscroll-behavior:contain}@media(max-width:767px){#psearch3{left:12px!important;right:12px!important;width:auto!important}}
+/* PM-V2-3 END */
+/* PM-V2-4 START detail produktu */
+body.type-detail .p-detail-inner-header h1{font-size:clamp(22px,17.6px + 1vw,26px);line-height:1.25}
+/* PM-V2-4 END */
+/* PM-V2-5 START cena bez DPH stejně výrazná jako cena s DPH (jen vzhled) */
+body.type-detail .p-final-price-wrapper .price-additional{font-size:24px;font-weight:700;line-height:1.2;color:#24242e}.products-block .p .price-additional{font-size:17px;font-weight:700;line-height:1.2;color:#24242e}
+/* PM-V2-5 END */
+/* PM-V2-6 START patička */
+#footer .custom-footer__contact .contact-box{border-radius:12px}@media(min-width:768px){#footer .custom-footer__newsletter{border-radius:12px}}
+/* PM-V2-6 END */
+/* PM-HEADER-V2 END */
