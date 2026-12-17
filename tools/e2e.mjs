@@ -259,7 +259,8 @@ const TESTS = {
       try {
         const dt = new DataTransfer(); dt.setData('text/plain', list);
         const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
-        if (!ev.clipboardData) return false;
+        // Firefox u událostí vyvolaných skriptem obsah schránky nevydá → tam jen cesta přes #seznam-materialu
+        if (!ev.clipboardData || ev.clipboardData.getData('text/plain') !== list) return false;
         document.querySelector('input[name=string]').dispatchEvent(ev);
         return true;
       } catch (e) { return false; }
@@ -270,7 +271,7 @@ const TESTS = {
     } else {
       await page.evaluate(() => { location.hash = 'seznam-materialu'; });
       await page.waitForSelector('#psm-in', { timeout: 10000 });
-      await page.fill('#psm-in', list.replace(/\\n/g, '\n'));
+      await page.fill('#psm-in', list);
       await page.click('.psm-go');
     }
     await page.waitForSelector('.psm-item', { timeout: 15000 });
