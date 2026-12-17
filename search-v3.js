@@ -11,12 +11,14 @@
    Index se stáhne až po kliknutí do vyhledávání (na stránce výsledků hned), rychlost webu neovlivní.
    3.4: index se zpracovává a prohledává ve Web Workeru (hlavní vlákno volné), výrobek před příslušenstvím,
    účelové dotazy, odkazy na ověřené kategorie, historie (jen se souhlasem), filtry stránky výsledků,
-   seznam materiálu pro firmy (search-v3-material.js, načte se až po otevření), ARIA. Viz docs/ROZVOJ-3.4.md. */
+   seznam materiálu pro firmy (search-v3-material.js, načte se až po otevření), ARIA. Viz docs/ROZVOJ-3.4.md.
+   3.4.1: otevřený panel i dialog seznamu leží nad cookie lištou Shoptetu (z-index 100000001), na mobilu
+   jinak zakrývala spodní položky a tlačítka; po zavření je lišta opět dostupná. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.4.0';
+  var VERSION = '3.4.1';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -1044,7 +1046,7 @@
   var A = CONFIG.accent;
   var css = '' +
     'html.psearch-on ' + CONFIG.hideSelector.split(',').join(',html.psearch-on ') + '{display:none!important}' +
-    '#psearch3{position:fixed;z-index:99999;background:#fff;color:#23272b;border:1px solid #d9dce0;border-radius:6px;' +
+    '#psearch3{position:fixed;z-index:100000010;background:#fff;color:#23272b;border:1px solid #d9dce0;border-radius:6px;' +
     'box-shadow:0 10px 28px rgba(35,39,43,.18);overflow-y:auto;font:inherit;font-size:14px;line-height:1.35;display:none}' +
     '#psearch3 a{color:inherit;text-decoration:none}' +
     '#psearch3 .ps-item{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:8px 12px;border-left:3px solid transparent}' +
