@@ -57,7 +57,7 @@ async function newPage(browser, dev, { consent = true, init = '' } = {}) {
   await ctx.route('**/*', (route) => {
     const u = route.request().url();
     if (u.startsWith(BASE) || u.startsWith('blob:') || u.startsWith('data:')) return route.continue();
-    if (/^https:\/\/www\.promontaz\.cz\//.test(u) && route.request().resourceType() === 'document') return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>stránka e-shopu</body></html>' });
+    if (/^https:\/\/www\.promontaz\.cz\//.test(u) && route.request().resourceType() === 'document') return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><html><head><meta charset="utf-8"></head><body>stránka e-shopu</body></html>' });
     return route.abort();
   });
   await page.addInitScript(consentScript(consent) + init);
