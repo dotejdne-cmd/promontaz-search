@@ -8,12 +8,15 @@
    slova spojená i rozdělená mezerou (seh lly → shelly), oborový slovník (víceslovná synonyma, slang),
    opravuje se jen slovo, které v katalogu není (přesná shoda má přednost), čísla a kódy nikdy,
    nadřazené kategorie jen jako záloha (jistič ≠ celá kategorie „Jističe, chrániče a spínací technika“).
-   Index se stáhne až po kliknutí do vyhledávání (na stránce výsledků hned), rychlost webu neovlivní. */
+   Index se stáhne až po kliknutí do vyhledávání (na stránce výsledků hned), rychlost webu neovlivní.
+   3.4: index se zpracovává a prohledává ve Web Workeru (hlavní vlákno volné), výrobek před příslušenstvím,
+   účelové dotazy, odkazy na ověřené kategorie, historie (jen se souhlasem), filtry stránky výsledků,
+   seznam materiálu pro firmy (search-v3-material.js, načte se až po otevření), ARIA. Viz docs/ROZVOJ-3.4.md. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.3.2';
+  var VERSION = '3.4.0';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -1533,7 +1536,7 @@
     input.addEventListener('paste', function (e) {
       if (!CONFIG.material) return;
       var txt = '';
-      try { txt = (e.clipboardData || window.clipboardData).getData('text') || ''; } catch (x) { return; }
+      try { var cd = e.clipboardData || window.clipboardData; txt = cd.getData('text/plain') || cd.getData('text') || ''; } catch (x) { return; }
       var n = txt.split(/\r?\n/).filter(function (l) { return l.trim(); }).length;
       if (n < 2) return;
       e.preventDefault();

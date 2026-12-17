@@ -89,3 +89,18 @@ test('zkušební verze: najde index.json i z názvu search-v3-next.js', () => {
     assert.equal(('https://x/promontaz-search/' + f).replace(re, 'index.json'), 'https://x/promontaz-search/index.json', f);
   }
 });
+
+test('seznam materiálu (3.4+): modul stejné verze se zveřejní vedle stabilní i zkušební verze', () => {
+  const { stable } = releaseConfig();
+  assert.equal(read('search-v3-material-next.js'), fs.readFileSync(path.join(ROOT, 'search-v3-material.js'), 'utf8'));
+  const src = fs.readFileSync(path.join(ROOT, 'versions', `search-v3-${stable}.js`), 'utf8');
+  if (/search-v3-material-/.test(src)) {
+    assert.equal(read(`search-v3-material-${stable}.js`), fs.readFileSync(path.join(ROOT, 'versions', `search-v3-material-${stable}.js`), 'utf8'));
+    // verze v kódu stabilní verze = verze v názvu souboru (modul se načítá podle VERSION)
+    assert.match(src, new RegExp(`var VERSION = '${stable.replace(/\./g, '\\.')}'`));
+  }
+  // každá zveřejněná verze modulu má svou hlavní verzi
+  for (const f of fs.readdirSync(path.join(ROOT, 'versions')).filter(f => /^search-v3-material-/.test(f))) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'versions', f.replace('-material', ''))), f);
+  }
+});

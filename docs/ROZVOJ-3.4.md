@@ -1,42 +1,171 @@
-# Rozvoj vyhledávače 3.4 – průběžný záznam (checkpoint)
+# Vyhledávání 3.4 – co je nové, jak to měřit a jak se vrátit
 
-Soubor slouží k navázání práce (i po ztrátě kontextu). Rozlišuje **změřeno** / **odhad** / **simulace**.
+Rozlišuje se **změřeno** (konkrétní příkaz, data v `docs/perf/`), **simulace** (emulace CPU/sítě v Chromiu,
+syntetický katalog), **odhad** (výpočet z měření) a **předpoklad** (bez dat).
 
-## Výchozí stav (3.3.2, stabilní od 16. 12. 2026)
+## 1. Přehled změn proti 3.3.2
 
-Měřeno `node tools/perf-ui.mjs --index <živý index 17. 12. 08:25> --x 1,4,6 --net none,4g,3g --runs 3`
-(Chromium headless, lokální server s gzip jako GitHub Pages, emulace CPU a sítě přes CDP; medián ze 3 běhů).
-Surová data: `docs/perf/baseline-3.3.2.json`.
+| oblast | změna | kde |
+|---|---|---|
+| výkon | index se stahuje, zpracovává a prohledává ve **Web Workeru** – hlavní vlákno stránky zůstává volné; když worker nejde (CSP, starý prohlížeč), běží vše jako dřív | `search-v3.js` → `workerEngine` |
+| relevance | výrobek před příslušenstvím (hlava názvu, přídavná jména), tvarová shoda fráze, záměr kategorie u obecného slova, značka ≠ název výrobku | `createEngine` |
+| účelové dotazy | silikon do koupelny/sprchy → sanitární silikon, pěna na okna → montážní pěna, kabel do země → CYKY (s poznámkou o technickém listu), vruty do pergoly → konstrukční vruty, voděodolná zásuvka → IP44+, elektroinstalační čokoláda → lámací svorkovnice, montáž sádrokartonu, izolace střechy → hydroizolace; zákazník vidí „Zobrazujeme …“ | `CONFIG.purpose`, `CONFIG.synonyms` |
+| kategorie | k výsledkům nejvýš 3 odkazy na kategorie (jističe → Jističe, šrouby → Šrouby, zásuvka → Vypínače a zásuvky); **jen adresy ověřené v menu e-shopu** při sestavení indexu; značka (ABB, WAGO) ani kořen (Elektromateriál) se nenabízí; u nulového výsledku jen pro širší dotaz s popiskem „Kategorie pro „lepidlo““ | `catSummary`, `build-quality.mjs` |
+| stránka výsledků | kategorie, filtr **Jen skladem** a **Výrobce** (počítá se ze všech nalezených v jádru, ne jen ze zobrazených) | `resultsPage` |
+| historie | nedávná hledání a naposledy prohlížené produkty (z našeptávače) – viz kap. 4 | `hist*` |
+| seznam materiálu (B2B) | vložený seznam → dohledané produkty – viz kap. 5 | `search-v3-material.js` |
+| přístupnost | combobox ARIA (`role=combobox`, `aria-expanded`, `aria-activedescendant`), hlášení počtu výsledků pro čtečky, Tab zavře panel, Delete odebere položku historie, dialog seznamu s `aria-modal` a fokusem uvnitř | |
+| bezpečnost | jen `http(s)` odkazy (index, historie), vše escapované, dotaz omezen na 100 znaků (jádro 200), vložený text 30 000 znaků / 150 řádků, poškozená nebo zablokovaná paměť prohlížeče nic nerozbije, dvojí vložení skriptu = jeden panel, výpadek indexu = původní vyhledávání Shoptetu | |
+| analytika | bez e-mailů a telefonů (nahrazeno `[email]`, `[tel]`), max 100 znaků, nové události – kap. 6 | `cleanTerm`, `track` |
+| kvalita dat | `quality.json` + souhrn ve `status.json` – kap. 7 | `build-quality.mjs` |
+| testy | jednotkové (`test/ux.test.mjs`, `test/material.test.mjs`, `test/quality.test.mjs`), prohlížečové `tools/e2e.mjs` (Chromium, Firefox, WebKit; desktop i mobilní emulace) v GitHub Actions | |
 
-| | velikost |
-|---|---|
-| search-v3.js | 70,4 kB (gzip 23,9 kB) |
-| index.json (16 267 produktů) | 4 769 kB (gzip 999 kB) |
+Nic z toho nemění ceny, sklad, kódy ani jiná data v Shoptetu; košík, pokladna, přihlášení, doprava a platby
+se nevolají ani neupravují.
 
-| síť | CPU | kliknutí → připraveno | nejdelší úloha hlavního vlákna | psaní p50 / p95 / max | halda |
+## 2. Výkon – změřeno
+
+Příkaz: `node tools/perf-ui.mjs --index <živý index> --x 1,4,6 --net none,4g,3g --runs 3 --json …`
+(Chromium headless, lokální server s gzip jako GitHub Pages, emulace CPU a sítě přes CDP, medián ze 3 běhů).
+Data: `docs/perf/baseline-3.3.2.json` (3.3.2) a `docs/perf/dev-3.4.json` (3.4). Stejný živý index (16 267 produktů).
+
+| síť | CPU | připraveno 3.3.2 → 3.4 | nejdelší úloha hlavního vlákna 3.3.2 → 3.4 | psaní p50 / p95 3.3.2 → 3.4 | halda hlavního vlákna |
 |---|---|---|---|---|---|
-| bez omezení | 1× | 393 ms | ~316 ms * | 64 / 69 / 75 ms | 59 MB |
-| bez omezení | 4× | 1 962 ms | 1 436 ms | 75 / 91 / 116 ms | 59 MB |
-| bez omezení | 6× | 2 929 ms | 2 414 ms | 83 / 110 / 140 ms | 59 MB |
-| 4G | 4× | 2 805 ms | 1 497 ms | 75 / 93 / 137 ms | 59 MB |
-| 3G | 4× | 7 233 ms | 1 666 ms | 76 / 96 / 132 ms | 59 MB |
-| 3G | 6× | 8 227 ms | 2 451 ms | 84 / 116 / 163 ms | 59 MB |
+| bez omezení | 1× | 393 → 460 ms | ~316 → **0** ms | 64 / 69 → 65 / 76 ms | 59 → 1,4 MB |
+| bez omezení | 4× | 1 962 → 483 ms | 1 436 → **0** ms | 75 / 91 → 77 / 95 ms | 59 → 1,4 MB |
+| bez omezení | 6× | 2 929 → 475 ms | 2 414 → **0** ms | 83 / 110 → 83 / 99 ms | 59 → 1,4 MB |
+| 4G | 1× | 1 378 → 1 434 ms | 316 → **0** ms | 64 / 69 → 65 / 75 ms | 59 → 1,4 MB |
+| 4G | 4× | 2 805 → 1 506 ms | 1 497 → **0** ms | 75 / 93 → 78 / 95 ms | 59 → 1,4 MB |
+| 4G | 6× | 3 996 → 1 534 ms | 2 476 → **0** ms | 85 / 121 → 87 / 113 ms | 59 → 1,4 MB |
+| 3G | 1× | 5 668 → 5 760 ms | 329 → **0** ms | 64 / 68 → 64 / 76 ms | 59 → 1,6 MB |
+| 3G | 4× | 7 233 → 5 782 ms | 1 666 → **0** ms | 76 / 96 → 79 / 95 ms | 59 → 1,5 MB |
+| 3G | 6× | 8 227 → 5 768 ms | 2 451 → **0** ms | 84 / 116 → 85 / 104 ms | 59 → 1,5 MB |
 
-\* řádek 1× bez omezení měl chybu měření (dlouhé úlohy se četly dřív, než je prohlížeč doručil); hodnota z 4G/1×.
-Psaní zahrnuje 60ms prodlevu (debounce). Načtení stránky: 0 ms dlouhých úloh (skript nic nedělá, dokud zákazník neklikne).
+Velikost: search-v3.js 72,1 → 108,7 kB (gzip 24,5 → 35,4 kB); index 4,9 MB (gzip 1,0 MB) beze změny formátu (+16 kB odkazy na kategorie).
 
-**Hlavní problém:** po kliknutí do vyhledávání se index zpracovává v hlavním vlákně – na středním mobilu
-(CPU 4×) jedna úloha 1,4–1,7 s, na slabém (6×) 2,4 s. Během ní stránka nereaguje (psaní, posun, klik).
+**Výklad:**
+- Nejdůležitější změna: **dlouhé úlohy hlavního vlákna po kliknutí do vyhledávání 1,4–2,5 s → 0 ms** (změřeno).
+  Stránka během načítání indexu reaguje (psaní, posun, klikání).
+- „Připraveno“ u workeru na zpomaleném CPU je **podhodnocené**: emulace CPU v Chromiu (CDP) zpomaluje jen hlavní
+  vlákno, ne worker. **Odhad** pro skutečný slabý telefon: zpracování ve workeru trvá zhruba jako dřív v hlavním
+  vlákně (1,5–3 s), jen už neblokuje stránku. Dotazy napsané během načítání se vyhodnotí hned po připravení.
+- Halda hlavního vlákna 59 MB → 1,4 MB (změřeno); jádro ve workeru drží odhadem ~60 MB (stejná data jako dřív).
+- Psaní (stisk → vykreslený panel, včetně 60ms prodlevy): p50 a p95 prakticky beze změny; maximum občas vyšší
+  (předání výsledku z workeru + vykreslení kategorií), pod 300 ms i při 6× zpomalení.
+- Načtení stránky: 0 ms dlouhých úloh (skript nic nedělá, dokud zákazník neklikne do vyhledávání). Skript
+  `search-v3.js` 72 → 109 kB (gzip 24 → 35 kB); modul seznamu materiálu 26 kB (gzip 9 kB) se stahuje jen po otevření.
 
-## Plán 3.4 (pořadí)
-1. Web Worker: stažení + parse + stavba indexu + hledání mimo hlavní vlákno; záloha = hlavní vlákno (jako 3.3).
-2. Relevance: podstatné jméno názvu (přídavná jména před ním), tvarová shoda fráze, záměr kategorie u obecného slova,
-   značka ≠ název výrobku; účelové dotazy (koupelna/sprcha → sanitární silikon, čokoláda, voděodolná zásuvka…).
-3. Kategorie v panelu (jen ověřené URL z menu e-shopu), historie hledání, filtr „skladem“, a11y.
-4. B2B seznam materiálu (samostatný líně načítaný soubor).
-5. Analytika (sanitace dotazu), kontrola kvality dat v build-index, odolnost.
+## 3. Škálování – simulace a odhad
 
-## Stav
-- [x] baseline 3.3.2
-- [ ] worker – implementován, měří se
-- [ ] relevance – implementována v search-v3.js (testy 70/70, srovnání 10 368 dotazů: 0 ztrát, 268 změn top1 prohlédnuto)
+`node --expose-gc tools/scale.mjs --n <počet>` (každá velikost v samostatném procesu; katalog uměle zvětšený
+kopiemi skutečných produktů; Node na tomto stroji ≈ rychlý desktop, slabý mobil ≈ 4–6× pomalejší):
+
+| produktů | sestavení jádra | paměť jádra | dotaz průměr / p95 / max |
+|---|---|---|---|
+| 16 000 | 0,55 s | 66 MB | 1,5 / 6 / 21 ms |
+| 25 000 | 0,6 s | 97 MB | 1,8 / 8 / 31 ms |
+| 50 000 | 1,3 s | 176 MB | 3,0 / 14 / 49 ms |
+| 100 000 | 2,8 s | 324 MB | 5,7 / 30 / 133 ms |
+
+Velikost indexu (odhad lineárně ze živého indexu, 16 267 produktů = 4,8 MB, gzip 1,0 MB):
+25 tis. ≈ 7,3 MB (gzip ~1,5 MB), 50 tis. ≈ 15 MB (gzip ~3 MB), 100 tis. ≈ 29 MB (gzip ~6 MB).
+
+**Závěr:** do ~25–30 tis. produktů současná architektura stačí. Kolem 50 tis. je na slabém mobilu příprava
+odhadem 5–8 s a paměť workeru ~180 MB – je potřeba index rozdělit (např. názvy + kódy zvlášť, obrázky a ceny
+dotahovat jen pro zobrazené výsledky). 100 tis. produktů v prohlížeči celé **nedoporučuji** (paměť ~320 MB).
+
+### Přenosy a limity GitHub Pages (odhad)
+
+Index se stahuje jen po kliknutí do vyhledávání (nebo na stránce /vyhledavani/), z cache prohlížeče 10 min,
+po každém sestavení (2× denně) znovu. **Předpoklad:** vyhledávání použije 40 % návštěvníků, každý stáhne index
+v průměru 1,3× denně.
+
+| návštěvníků/den | stažení indexu/den | přenos/měsíc (1,0 MB gzip) | doporučený limit Pages 100 GB/měsíc |
+|---|---|---|---|
+| 1 000 | ~520 | ~16 GB | v pořádku |
+| 5 000 | ~2 600 | ~80 GB | blízko limitu |
+| 10 000 | ~5 200 | ~160 GB | **nad doporučeným limitem** |
+
+Jiné limity: web Pages max 1 GB (vydání má ~10 MB), sestavení ~10/h (používají se 2/den + push), Actions u
+veřejného repozitáře zdarma. Nic z toho nezatěžuje Shoptet API, databázi ani Cloudflare (D1/Workers) a nevyužívá
+infrastrukturu Sales Bota Jardy. Nad ~5 000 návštěvníků denně doporučuji zmenšit index (sloupcový formát −15 %,
+obrázky zvlášť −28 %) nebo přesunout statické soubory na CDN bez limitu přenosu – rozhodnutí majitele.
+
+## 4. Historie hledání a prohlížení
+
+- Ukládá se **jen v prohlížeči zákazníka** (`localStorage`, klíč `psearch3.hist`), nikam se neodesílá.
+- **Jen se souhlasem s cookies „personalizace“** (Shoptet `shoptet.consent.isAccepted('personalisation')`).
+  Bez souhlasu se nic neuloží; po odvolání souhlasu se uložená historie při dalším použití smaže.
+  Když souhlas nejde ověřit (stránka bez Shoptet API), neukládá se nic.
+- Obsah: dotaz + čas; název a adresa produktu + čas. **Žádné ceny, sklad ani osobní údaje** (dotaz s e-mailem
+  nebo telefonem se neuloží). Nejvýš 6 + 6 položek, starší 60 dnů se zahodí (`CONFIG.historyMax`, `historyDays`).
+- Zobrazí se po kliknutí do prázdného pole; křížek odebere položku, „Vymazat historii“ vše; klávesnicí šipky + Delete.
+- Oblíbené produkty bez registrace se nedělaly: Shoptet má vlastní seznam přání pro přihlášené a druhý,
+  nezávislý seznam by zákazníky mátl.
+
+## 5. Seznam materiálu (B2B)
+
+Otevření: vložení víceřádkového textu do vyhledávání (nabídne „Vyhledat jako seznam materiálu“), odkaz
+`#seznam-materialu` kdekoli na webu (např. v menu nebo na stránce /nacenit-material/), prvek s atributem
+`data-psearch-material`, nebo položka v panelu po kliknutí do prázdného pole.
+
+- Řádek = položka. Množství a jednotka před i za názvem (`50 ks vrut 6x120`, `CYKY-J 3x2,5 100 m`, `jistič B16 10x`),
+  Excel (tabulátory), CSV (středníky), kód nebo EAN s množstvím (`8591530100053 2 bal`). Rozměry (6x120, 3x2,5,
+  M8x40, 2,5 mm²) se nikdy neberou jako množství. Nejvýš 150 řádků.
+- Stav každého řádku: **Shoda kódu** (jistá), **Nalezeno** (jediný výsledek), **Vyberte produkt** / **Ověřte výběr**
+  (víc možností – výběr z 6 nejlepších, nebo upřesnění dotazu), **Nenalezeno** (úprava dotazu). Stejný kód u více
+  produktů (známá chyba dat Hašpl) → výběr.
+- Jednotky: cena v indexu je **veřejná cena s DPH za prodejní jednotku** e-shopu. Přepočet jen tam, kde to údaje
+  produktu dovolí: kusy → balení podle obsahu balení (zaokrouhleno nahoru, s upozorněním), balení → kusy u kusového
+  zboží s uvedeným balením, metry v bubnu. Jinak „Jednotka nesouhlasí“ a cena se nepočítá. Cena za kus a za balení
+  se nikdy nezaměňuje. Varianta „od“, „Na dotaz“ a neznámá jednotka se do součtu nezapočítají.
+- Minimální odběr a násobky index neobsahuje → nezobrazují se, ověří je nacenění (uvedeno v dialogu).
+- **Kopírovat seznam** (schránka) a **Poslat k nacenění**: text se vloží do konceptu formuláře /nacenit-material/
+  (`sessionStorage pmq_draft_v1` – stejný mechanismus, jaký formulář používá sám; jméno a e-mail zůstanou),
+  odesílá až zákazník. Ceny se do poptávky nevkládají.
+- **Do košíku se nic nepřidává.** Shoptet má funkci `shoptet.cartShared.addToCart`, ale její chování s minimy,
+  násobky, variantami a s „ProMontaz Cart Manager“ na stránce košíku nebylo možné ověřit bez zásahu do živého
+  košíku – proto vypnuto. Doporučení: ověřit na testovací kopii e-shopu a pak doplnit tlačítko „Vložit do košíku“.
+- Obsah seznamu nejde do analytiky (jen počty řádků a stavů).
+
+## 6. Analytika (GA4 / dataLayer)
+
+Události se posílají `gtag('event', …)`, jinak do `dataLayer`. Žádná událost za stisk klávesy: hledání se
+zaznamená po 1,5 s bez psaní, jednou za dotaz. Hodnoty: max 100 znaků, e-mail → `[email]`, telefon → `[tel]`.
+
+| událost | parametry | k čemu |
+|---|---|---|
+| `naseptavac_hledani` | search_term, pocet_vysledku, oprava, ucel | co lidé hledají, opravy překlepů, účelové dotazy |
+| `naseptavac_nic` | search_term, chybi | dotazy bez výsledku → slovník (`tools/ga4-navrhy.mjs`) |
+| `naseptavac_klik` | search_term, pozice, produkt | kvalita pořadí (pozice kliknutí) |
+| `naseptavac_vse`, `naseptavac_zbytek` | search_term, pocet_vysledku / zbytek, chybi | rozbalení, širší hledání |
+| `naseptavac_kategorie` (nové) | search_term, kategorie, stranka | využití odkazů na kategorie |
+| `naseptavac_historie` (nové) | akce: dotaz / produkt / smazat_vse | využití historie |
+| `naseptavac_stranka`, `naseptavac_stranka_klik` | search_term, pocet_vysledku, chybi, oprava, ucel / produkt | stránka /vyhledavani/ |
+| `naseptavac_filtr` (nové) | search_term, filtr (skladem/vyrobce), hodnota | využití filtrů |
+| `seznam_materialu` (nové) | akce (otevreni, hledani, kopirovat, naceneni), radku, jiste, overit, nenalezeno | B2B: kolik seznamů, úspěšnost dohledání, kolik jde do nacenění |
+
+Jak použít: GA4 → Prozkoumat → volný formát, dimenze *Název události* × parametr (vlastní dimenze je třeba
+jednou zaregistrovat v Administrace → Vlastní definice). Týdně: `naseptavac_nic` (nejčastější → synonymum nebo
+chybějící sortiment), podíl `naseptavac_klik` na pozici 1–3, `seznam_materialu` hledani → naceneni (konverze B2B)
+a `nenalezeno / radku` (kvalita dohledání seznamů).
+
+## 7. Kontrola kvality dat (při každém sestavení indexu)
+
+Jen diagnostika – nic se v Shoptetu ani v datech nemění a zveřejnění se kvůli tomu neblokuje (vážné chyby dál
+hlídá `checkIndex`: počet, úbytek, ceny, kontrolní dotazy → jinak se ponechá poslední dobrý index).
+`quality.json` (podrobnosti a příklady) a `status.json → kvalita` (souhrn): produkty bez názvu / adresy / ceny /
+kategorie / obrázku / jednotky, duplicitní adresy, duplicitní kódy a EAN, neplatné EAN (kontrolní číslice GTIN),
+kód „-“, vypadlé kategorie, změna počtu produktů a velikosti indexu (> 20 % = upozornění).
+Stav 17. 12. 2026 (změřeno na živém indexu): 1 kód sdílený 13 produkty HASPL (VKS035035ZHDTXZZ01000),
+2 duplicitní EAN (Den Braven), neplatné EAN, 18 produktů bez obrázku, 9 bez jednotky, 1 kód „-“.
+
+## 8. Vydání a rollback
+
+- Stabilní verze: `versions/search-v3-3.4.0.js` + `versions/search-v3-material-3.4.0.js`, `package.json →
+  psearch.stable = 3.4.0`. Zkušební: `?psearch3=next`.
+- **Rollback** (do ~1–10 min): `psearch.stable` = `3.3.2` a push do `main`, nebo Actions → „Vyhledávací index“
+  → Run workflow → „rychle“. Index 3.4 je zpětně kompatibilní (3.3.2 nová pole `catUrl`, `grpUrl` ignoruje;
+  pozice 0–9 položek pro Jardu beze změny).
+- Vypnutí jednotlivých částí bez rollbacku (v `CONFIG` nové verze): `worker: false`, `history: false`,
+  `material: false`, `resultsPage: 'off'`.
