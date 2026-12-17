@@ -38,6 +38,11 @@
     history: true,
     historyMax: 6,                         // počet dotazů a produktů
     historyDays: 60,                       // starší záznamy se zahodí
+    // Seznam materiálu (B2B): vložení více položek najednou (search-v3-material.js, načte se až po otevření).
+    // Otevře ho: vložení víceřádkového textu do pole, odkaz #seznam-materialu, prvek s atributem
+    // data-psearch-material, položka v panelu po kliknutí do prázdného pole. false = vypnuto.
+    material: true,
+    quoteUrl: '/nacenit-material/',        // formulář nacenění (předvyplní se text, odesílá zákazník)
     // malý náhled 100×100 místo originálu (Shoptet CDN); když neexistuje, použije se původní obrázek
     thumb: function (url) { return url.replace(/\/user\/shop\/(orig|big|detail)\//, '/user/shop/related/'); },
     // Synonyma (od 3.3 i víceslovná). Klíč → alternativy, směrové: slang/zkratka → odborný název.
@@ -627,7 +632,9 @@
             category: cat.split('|').pop().trim(),
             stock: !!it[7],
             unit: it[10] || '',   // prodejní jednotka ze stránky e-shopu (ks, bal, m…); '' = neznámá
-            pack: it[11] || ''    // obsah balení („1000 ks“); '' = neuvedeno
+            pack: it[11] || '',   // obsah balení („1000 ks“); '' = neuvedeno
+            exact: x.s >= 100,    // přesná shoda kódu / EAN / objednacího kódu
+            score: Math.round(x.s * 10) / 10
           };
         })
       };
@@ -1066,6 +1073,9 @@
     '#psearch3 .ps-x:hover{color:#23272b;background:#f4f5f6}' +
     '#psearch3 .ps-clear{display:block;width:100%;padding:9px 12px;border:0;border-top:1px solid #eceef0;background:#f7f8f9;font:inherit;font-size:13px;color:#6b7177;text-align:left;cursor:pointer}' +
     '#psearch3 .ps-clear.on,#psearch3 .ps-clear:hover{color:#23272b;background:#eceef0}' +
+    '#psearch3 .ps-mat{display:block;width:100%;padding:10px 12px;border:0;border-top:1px solid #eceef0;background:#fff;font:inherit;font-size:13px;color:#23272b;text-align:left;cursor:pointer}' +
+    '#psearch3 .ps-mat b{color:' + A + '}' +
+    '#psearch3 .ps-mat.on,#psearch3 .ps-mat:hover{background:#fff6ec}' +
     '.ps-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}' +
     '#psearch-page .ps-filt{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 12px;font-size:14px}' +
     '#psearch-page .ps-filt label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}' +
@@ -1233,7 +1243,7 @@
 
   // ===== UI =====
   var activeInput = null, results = [], cursor = -1, lastQuery = '', idleTimer = null, lastTracked = '', lastTotal = 0, lastMissing = '', lastCorrected = '', lastPurpose = '';
-  var lastCats = [], hist = null;
+  var lastCats = [], hist = null, pasted = '';
   var fmt = function (n) {
     if (n == null) return '';
     return new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }).format(n) + ' Kč';
@@ -1332,10 +1342,15 @@
       return '<a class="ps-cat" role="option" data-i="c' + i + '" href="' + esc(c.url) + '">' + esc(c.name) + '</a>';
     }).join('') + '</div>';
   }
+  var MAT_BTN = '<button type="button" class="ps-mat" role="option" data-i="mat"><b>Seznam materiálu</b> – vložte více položek najednou (z Excelu, e-mailu)</button>';
   function renderHistory() {
     hist = histRead();
-    if (!hist.q.length && !hist.p.length) return close();
     results = []; cursor = -1; restQuery = ''; lastCats = [];
+    if (!hist.q.length && !hist.p.length) {
+      if (!CONFIG.material || !engine) return close();     // nabídka seznamu, jen když je vyhledávání připravené
+      panel.innerHTML = MAT_BTN;
+      return open();
+    }
     var html = '';
     if (hist.q.length) html += '<div class="ps-h">Nedávná hledání</div>' + hist.q.map(function (x, i) {
       return '<div class="ps-hrow"><button type="button" class="ps-all" role="option" data-i="h' + i + '">' + esc(x[0]) + '</button>' +
@@ -1346,6 +1361,7 @@
         '<button type="button" class="ps-x" tabindex="-1" data-x="p' + i + '" aria-label="Odebrat z historie: ' + esc(x[0]) + '">×</button></div>';
     }).join('');
     html += '<button type="button" class="ps-clear" data-x="all">Vymazat historii</button>';
+    if (CONFIG.material) html += MAT_BTN;
     panel.innerHTML = html;
     open();
   }
@@ -1434,7 +1450,7 @@
     }, function () {});
   }
 
-  var NAV = '.ps-item,.ps-all,.ps-cat,.ps-clear';
+  var NAV = '.ps-item,.ps-all,.ps-cat,.ps-clear,.ps-mat';
   function setCursor(i) {
     var nodes = panel.querySelectorAll(NAV);
     if (!nodes.length) return;
@@ -1505,11 +1521,28 @@
     var t = null;
     input.addEventListener('focus', function () {
       activeInput = input;
-      load().catch(function () {});
-      var v = input.value.trim();
+      var v = input.value.trim(), wasReady = !!engine;
+      load().then(function () {
+        // první kliknutí do prázdného pole: nabídka (historie, seznam materiálu) až po načtení
+        if (!wasReady && document.activeElement === input && !input.value.trim()) renderHistory();
+      }, function () {});
       if (v.length >= CONFIG.minChars) run(input); else if (!v) renderHistory();
     });
     input.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { run(input); }, 60); });
+    // vložený víceřádkový text (seznam z Excelu, e-mailu) → nabídnout seznam materiálu místo jednoho dlouhého dotazu
+    input.addEventListener('paste', function (e) {
+      if (!CONFIG.material) return;
+      var txt = '';
+      try { txt = (e.clipboardData || window.clipboardData).getData('text') || ''; } catch (x) { return; }
+      var n = txt.split(/\r?\n/).filter(function (l) { return l.trim(); }).length;
+      if (n < 2) return;
+      e.preventDefault();
+      activeInput = input; pasted = txt.slice(0, 30000); results = []; cursor = -1; lastCats = [];
+      panel.innerHTML = '<div class="ps-msg">Vložený text má ' + n + ' řádků.</div>' +
+        '<button type="button" class="ps-all" role="option" data-i="matpaste">Vyhledat jako seznam materiálu (' + n + ' položek)</button>' +
+        '<button type="button" class="ps-all" role="option" data-i="first">Hledat jen první řádek</button>';
+      open();
+    });
     input.addEventListener('keydown', function (e) {
       if (panel.style.display !== 'block') return;
       if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(cursor + 1); }
@@ -1539,6 +1572,9 @@
     if (el.getAttribute('data-x')) return histRemove(el.getAttribute('data-x'));
     var i = el.getAttribute('data-i') || '';
     if (i === 'all') expand();
+    else if (i === 'mat') { close(); openMaterial(); }
+    else if (i === 'matpaste') { close(); openMaterial(pasted); }
+    else if (i === 'first') { close(); if (activeInput) { activeInput.value = pasted.split(/\r?\n/).filter(function (l) { return l.trim(); })[0].trim(); run(activeInput); } }
     else if (i === 'rest') showRest();
     else if (i === 'shop') submitAll();
     else if (i.charAt(0) === 'c') {
@@ -1559,6 +1595,45 @@
       track('naseptavac_historie', { akce: 'produkt' });
       location.href = hp[1];
     } else go(Number(i));
+  }
+
+  // ===== SEZNAM MATERIÁLU (načte se až po otevření) =====
+  var matPromise = null;
+  function materialUrl() {
+    var src = script && script.src || '';
+    return /search-v3-next\.js/.test(src) ? src.replace(/search-v3-next\.js(\?.*)?$/, 'search-v3-material-next.js')
+      : src.replace(/search(-v\d+)?(-\d+\.\d+\.\d+)?\.js(\?.*)?$/, 'search-v3-material-' + VERSION + '.js');
+  }
+  function openMaterial(text) {
+    if (!CONFIG.material) return;
+    load().catch(function () {});
+    if (!matPromise) matPromise = new Promise(function (ok, ko) {
+      if (window.__psearch3Material) return ok();
+      var sc = document.createElement('script');
+      sc.src = CONFIG.materialUrl || materialUrl();
+      sc.onload = function () { window.__psearch3Material ? ok() : ko(new Error('modul')); };
+      sc.onerror = function () { matPromise = null; ko(new Error('modul se nenačetl')); };
+      document.head.appendChild(sc);
+    });
+    matPromise.then(function () {
+      window.__psearch3Material.open({
+        ask: ask, esc: esc, safeUrl: safeUrl, fmt: fmt, unitLabel: unitLabel, parseQty: parseQty, track: track, CONFIG: CONFIG
+      }, { text: text || '' });
+    }).catch(function (e) {
+      if (window.console) console.warn('psearch: seznam materiálu', e);
+      location.href = CONFIG.quoteUrl; // záloha: formulář nacenění, kam lze seznam vložit ručně
+    });
+  }
+  function materialLinks() {
+    if (!CONFIG.material) return;
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('[data-psearch-material],a[href$="#seznam-materialu"]');
+      if (!a) return;
+      e.preventDefault();
+      openMaterial();
+    });
+    if (location.hash === '#seznam-materialu') openMaterial();
+    window.addEventListener('hashchange', function () { if (location.hash === '#seznam-materialu') openMaterial(); });
   }
 
   // ===== STRÁNKA VÝSLEDKŮ /vyhledavani/ =====
@@ -1696,6 +1771,7 @@
     }
     scan();
     resultsPage();
+    materialLinks();
     var pending = false;
     new MutationObserver(function () {
       if (pending) return;
