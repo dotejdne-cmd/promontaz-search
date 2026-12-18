@@ -184,3 +184,10 @@ Podrobně: `docs/RAZENI.md` (zdroje, výpočet, obnova podkladů, příprava na 
 
 ## 3.5.1 (stabilní)
 Mobilní našeptávač: u výsledku jen ikona košíku (jako Haspl) s polem množství vpravo pod cenou, hláška „Přidáno do košíku“ vlevo ve stejném řádku (řádek ~35 % nižší, fotka 44 px), po přidání se na dotykovém zařízení schová klávesnice (panel zůstává). Desktop beze změny. Rollback: `psearch.stable` = `3.5.0`.
+
+## 3.6.0 (kandidát) – seznam materiálu → košík
+Stabilní zůstává 3.5.1. Vyzkoušení: `?psearch3=next`. Vydání: `cp search-v3.js versions/search-v3-3.6.0.js`, `cp search-v3-material.js versions/search-v3-material-3.6.0.js`, `psearch.stable` = `3.6.0`.
+- V dialogu seznamu materiálu je tlačítko **„Přidat do košíku (N)“**, které přidá najednou jen **jisté** řádky: produkt je shoda kódu / jediná shoda / zákazníkem vybraný, jednotka souhlasí (přepočet na prodejní jednotku jako v nacenění, např. 50 ks → 1 bal), produkt má cenu a není s variantou, množství vyhovuje minimu a násobku ze stránky produktu. Nic se nehádá: ostatní řádky se nepřidají a dialog vypíše proč („2. ověřte výběr produktu; 4. nenalezeno“).
+- Řádek přidaný z okna dostane „V košíku ✓“ a podruhé se nepřidá (ochrana proti dvojímu kliknutí). „Poslat k nacenění“ zůstává (když je co přidat, je jako druhé, bílé tlačítko – návrat jednoho řádku v `summary()`).
+- Měření: `seznam_materialu` s `akce: kosik`, `radku`, `pridano`, `nepridano`. Žádná nová stránka ani „rychlá objednávka“ navíc.
+- Ověřeno na živém webu (desktop a Pixel 7): seznam o 4 řádcích → přidány 2 jisté (12 ks v košíku), nejistý a nenalezený vypsány.

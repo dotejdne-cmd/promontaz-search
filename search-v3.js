@@ -25,12 +25,13 @@
    3.5.0: u každého výsledku v panelu množství a tlačítko do košíku (jako rychlá objednávka): produkt se přidá nativní funkcí
    Shoptetu (shoptet.cartShared.addToCart), údaje (productId, priceId, min/násobek množství) se čtou z formuláře na stránce produktu.
    Produkty s výběrem (varianty, příplatky), bez ceny nebo mimo web Shoptetu zůstávají odkazem na detail.
-   3.5.1: mobil – jen ikona košíku vpravo pod cenou (řádek o ~35 % nižší), po přidání se schová klávesnice. */
+   3.5.1: mobil – jen ikona košíku vpravo pod cenou (řádek o ~35 % nižší), po přidání se schová klávesnice.
+   3.6.0: seznam materiálu umí přidat jisté položky najednou do košíku (rychlá objednávka bez nové funkce). */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.5.1';
+  var VERSION = '3.6.0';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -1644,6 +1645,17 @@
       bnote(row, 'Údaje o produktu se nepodařilo načíst. ' + detailLink(it, 'Otevřít produkt'));
     });
   }
+  // pro seznam materiálu: přidá jeden produkt v prodejním množství; vrací { ok } nebo { ok:false, why } – nikdy nic neodhaduje
+  function cartAdd(it, amount) {
+    return cartInfo(it).then(function (inf) {
+      if (!inf) return { ok: false, why: 'má výběr (varianta, příplatek) – přidejte na stránce produktu' };
+      var fit = fitAmount(amount, inf);
+      if (fit.why) return { ok: false, why: fit.why.replace(/\.$/, '') };
+      var pr = cartChain.then(function () { return addOne(inf, fit.v); });
+      cartChain = pr.then(function () {}, function () {});
+      return pr.then(function () { return { ok: true, amount: fit.v }; }, function () { return { ok: false, why: 'přidání se nepodařilo' }; });
+    }, function () { return { ok: false, why: 'údaje o produktu se nepodařilo načíst' }; });
+  }
   // údaje z detailu se načtou předem, jakmile zákazník sáhne na množství nebo tlačítko (kliknutí pak proběhne hned)
   function warmCart(e) {
     var row = e.target.closest && e.target.closest('.ps-row');
@@ -1913,7 +1925,8 @@
     });
     matPromise.then(function () {
       window.__psearch3Material.open({
-        ask: ask, esc: esc, safeUrl: safeUrl, fmt: fmt, unitLabel: unitLabel, parseQty: parseQty, track: track, CONFIG: CONFIG
+        ask: ask, esc: esc, safeUrl: safeUrl, fmt: fmt, unitLabel: unitLabel, parseQty: parseQty, track: track, CONFIG: CONFIG,
+        cart: { can: canBuy, add: cartAdd }
       }, { text: text || '' });
     }).catch(function (e) {
       if (window.console) console.warn('psearch: seznam materiálu', e);

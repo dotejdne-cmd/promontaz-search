@@ -1,7 +1,8 @@
 /* ProMontaz – Seznam materiálu (B2B): vložený seznam (Excel, e-mail, výkaz) → dohledané produkty.
    Načítá se až po otevření (search-v3.js → openMaterial), hledá stejným jádrem jako našeptávač (Web Worker),
-   nic neodesílá: výsledek si zákazník zkopíruje nebo ho vloží do formuláře nacenění (/nacenit-material/),
-   který sám odešle. Do košíku se nic nepřidává (integrace s košíkem není ověřená – viz docs/ROZVOJ-3.4.md).
+   nic neodesílá: výsledek si zákazník zkopíruje, vloží do formuláře nacenění (/nacenit-material/), který sám odešle,
+   nebo (3.6.0) jisté položky přidá najednou do košíku (api.cart; nejisté, bez ceny, s variantou nebo s nesouhlasnou
+   jednotkou se NEPŘIDÁVAJÍ, jen se vypíšou).
    Ceny jsou orientační: veřejná cena e-shopu s DPH za prodejní jednotku; cena za kus a za balení se nikdy
    nezaměňuje – přepočet jen tam, kde to údaje produktu jednoznačně dovolí, jinak se cena nepočítá. */
 (function () {
@@ -304,6 +305,7 @@
       html += c.price != null ? '<b>' + money(c.price) + '</b><span class="psm-meta"> s DPH</span>' : '<span class="psm-meta">' + (it.from ? 'cena podle varianty' : it.price > 0 ? 'cenu nelze spočítat' : 'cena na dotaz') + '</span>';
       if (c.sell != null) html += '<span class="psm-note">' + fmtNum(c.sell) + ' ' + esc(c.unit) + (it.price > 0 ? ' × ' + (it.from ? 'od ' : '') + money(it.price) : '') + '</span>';
       if (c.note) html += '<span class="psm-note' + (c.warn ? ' psm-warn' : '') + '">' + esc(c.note) + '</span>';
+      if (r.added === it.url + '|' + c.sell) html += '<span class="psm-note" style="color:#2e7d32;font-weight:600">V košíku ✓</span>';
     }
     html += '</div><button type="button" class="psm-del" aria-label="Odebrat řádek ' + (i + 1) + '">×</button></div>';
     return html;
@@ -338,9 +340,61 @@
     s.innerHTML = '<div>Položek: <b>' + rows.length + '</b> · jisté: <b>' + c.jiste + '</b> · k ověření: <b>' + c.overit + '</b> · nenalezeno: <b>' + c.nenalezeno + '</b></div>' +
       (n ? '<div style="margin-top:4px">Orientační součet s DPH: <b>' + money(Math.round(sum * 100) / 100) + '</b> <span class="psm-meta">(' + n + ' z ' + rows.length +
         ' položek s cenou; veřejné ceny e-shopu bez dopravy – konečnou cenu, dostupnost a termín potvrdíme v nacenění)</span></div>' : '') +
-      '<div class="psm-acts"><button type="button" class="psm-btn psm-quote">Poslat k nacenění</button>' +
+      '<div class="psm-acts">' + cartBtn() + '<button type="button" class="psm-btn' + (cartBtn() ? ' psm-sec' : '') + ' psm-quote">Poslat k nacenění</button>' +
       '<button type="button" class="psm-btn psm-sec psm-copy">Kopírovat seznam</button><span class="psm-hint psm-msg" role="status"></span></div>';
     say('Položek ' + rows.length + ', k ověření ' + c.overit + ', nenalezeno ' + c.nenalezeno);
+  }
+  // ===== KOŠÍK =====
+  // Přidají se jen řádky, u kterých je vše jasné: produkt vybrán a potvrzen (shoda kódu / jediná shoda / zákazník vybral),
+  // jednotka souhlasí, produkt má cenu a není s variantou. Ostatní se nepřidají a zákazník se dozví proč.
+  function cartPlan() {
+    var ok = [], skip = [];
+    rows.forEach(function (r, i) {
+      var it = r.sel >= 0 && r.cands ? r.cands[r.sel] : null;
+      if (!it) return skip.push({ i: i, why: 'nenalezeno' });
+      if (!(r.state === 'exact' || r.state === 'single' || r.confirmed)) return skip.push({ i: i, why: 'ověřte výběr produktu' });
+      var c = convert(r, it);
+      if (c.warn || c.sell == null) return skip.push({ i: i, why: 'jednotka nesouhlasí' });
+      if (!api.cart.can(it)) return skip.push({ i: i, why: it.from ? 'varianta – vyberte na stránce produktu' : 'bez ceny, jen nacenění' });
+      if (r.added === it.url + '|' + c.sell) return;            // už v košíku z tohoto okna
+      ok.push({ i: i, r: r, it: it, amt: c.sell });
+    });
+    return { ok: ok, skip: skip };
+  }
+  function cartBtn() {
+    if (!api || !api.cart) return '';
+    var n = cartPlan().ok.length;
+    return n ? '<button type="button" class="psm-btn psm-cart">Přidat do košíku (' + n + ')</button>' : '';
+  }
+  var cartBusy = false;
+  function addCart() {
+    if (cartBusy) return;
+    var plan = cartPlan(), done = 0, fail = [], b = el('.psm-cart');
+    if (!plan.ok.length) return;
+    cartBusy = true; if (b) b.disabled = true;
+    var k = 0;
+    (function next() {
+      if (k >= plan.ok.length) return fin();
+      var x = plan.ok[k++];
+      msg('Přidávám ' + k + ' z ' + plan.ok.length + '…');
+      api.cart.add(x.it, x.amt).then(function (res) {
+        if (res.ok) { done++; x.r.added = x.it.url + '|' + x.amt; } else fail.push({ i: x.i, why: res.why });
+        next();
+      });
+    })();
+    function fin() {
+      cartBusy = false;
+      var left = plan.skip.concat(fail), parts = [];
+      api.track('seznam_materialu', { akce: 'kosik', radku: rows.length, pridano: done, nepridano: left.length });
+      render();
+      var m = el('.psm-msg');
+      if (m) {
+        m.innerHTML = '<b>Přidáno do košíku: ' + done + ' z ' + rows.length + ' řádků.</b> <a href="/kosik/">Přejít do košíku</a>' +
+          (left.length ? '<br>Nepřidáno: ' + left.slice(0, 12).map(function (x) { return (x.i + 1) + '. ' + esc(x.why); }).join('; ') + (left.length > 12 ? '; …' : '') : '');
+        m.style.display = 'block';
+      }
+      say('Přidáno do košíku ' + done + ' řádků' + (left.length ? ', nepřidáno ' + left.length : ''));
+    }
   }
   function rowOf(e) { var x = e.target.closest('[data-r]'); return x ? Number(x.getAttribute('data-r')) : -1; }
   // Výměna řádku odebere zaměřené pole → prohlížeč vyvolá blur/change znovu; vnořené překreslení se přeskočí.
@@ -365,6 +419,7 @@
     if (t.closest('.psm-go')) { lastText = el('#psm-in').value; return run(lastText); }
     if (t.closest('.psm-edit')) return stepInput();
     if (t.closest('.psm-copy')) return copy();
+    if (t.closest('.psm-cart')) return addCart();
     if (t.closest('.psm-quote')) return quote();
     var i = rowOf(e);
     if (i < 0) return;
