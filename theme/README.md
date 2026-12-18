@@ -1,25 +1,32 @@
-# ProMontaz.cz – hlavička v2 (`pm-header-v2.css`)
+# ProMontaz.cz – hlavička v2
 
-Čisté CSS, žádný skript, žádný nový síťový požadavek. Velikost **3623 bajtů** (minimalizováno, mobile first, `!important` jen tam, kde stávající pravidla `ux.css` / vlastní inline CSS samy používají `!important`).
+**Stav:** kód vyhledávače (kandidát 3.4.4) a `ux.css` jsou součástí repozitáře a nasazují se přes GitHub (viz `README.md` v kořeni, sekce 3.4.4). Do administrace Shoptetu vkládá Honza **jedno pole: Záhlaví** (`shoptet-zahlavi-v2.html`, 5 411 znaků, limit 8 192). Zápatí se nemění (7 966 znaků, blízko limitu).
 
-**Stav nasazení: NENASAZENO.** Připojení k Shoptetu v této relaci umí jen produkty, kategorie, sklad a blog (ověřeno `connection_info`); pole pro HTML kódy v administraci není dostupné. Podle zadání („bez přístupu nic nenasazuj“) je připraven hotový kód a návod níže.
+## Kam co patří
+| Místo | Obsah |
+|---|---|
+| `ux.css` (GitHub Pages, odkaz `?v=15`) | pole a tlačítko Hledat (desktop, mobilní pravidla v5 upravena na místě), přihlášení a košík (bez rámečků, odznak, focus, dotyková plocha), zaoblení patičky |
+| `search-v3.js` 3.4.4 | panel našeptávače navazující na pole (vzhled i poloha) |
+| Záhlaví Shoptetu | barva tlačítka Hledat (aby před načtením `ux.css` nebliklo šedě), H1 a cena bez DPH v detailu a na kartě (mění rozložení, proto ne v pozdě načítaném `ux.css`; ten už jednou způsobil CLS ~0,15) |
 
-## Co se mění (každá sekce jde smazat samostatně: od `START` po `END`)
+Z Záhlaví byla odstraněna jen pravidla pro `.search-form button[data-testid="searchBtn"]` (šedá barva) z bloku `data-pm-secondary-contrast`; pravidla pro slevový kupón a ostatní prvky košíku zůstala beze změny. Karusel, fonty, Jarda, Cart Manager, slovenské poptávky, kalkulačky a analytika nebyly dotčeny (jsou ve stejném poli beze změny nebo v Zápatí).
+
+## Co se mění
 | Sekce | Obsah |
 |---|---|
-| PM-V2-1 | Pole hledání: radius 12 px, rámeček 1,5 px `#e4e4e4`, při `:focus-within` oranžový rámeček + stín `0 0 0 3px rgba(242,128,15,.15)`. Desktop: oranžové tlačítko `#f2800f`, tmavý text `#1a1d20`, bez rámečku, radius 8 px, odsazení 6 px, hover `#d96f08`, lupa vlevo pryč. Mobil: tlačítko je už dnes plně oranžové (v `ux.css`), jen tmavá lupa (kontrast), radius 12 px, 46×44 px beze změny. |
-| PM-V2-2 | Přihlášení a Košík: bez rámečků a svislých oddělovačů (od 768 px), hover ikony oranžový, viditelný focus u Košíku. Odznak počtu: viz poznámka níže. Mobil: větší dotyková plocha ikon telefon a přihlášení (neviditelná, bez posunu). |
-| PM-V2-3 | Panel našeptávače `#psearch3` (jen vzhled): navazuje na pole, oranžový rámeček, dolní rohy 12 px, stín. Mobil: stejná šířka jako pole. Polohu a výšku dál počítá skript vyhledávače. |
-| PM-V2-4 | Detail produktu: H1 `clamp(22px, 17.6px + 1vw, 26px)` (kvůli `html{font-size:10px}` v šabloně jsou hodnoty v px, ne v rem). |
-| PM-V2-5 | Cena bez DPH stejně výrazná (24 px tučně v detailu, 17 px tučně na kartě). HTML, pořadí ani obsah cen se nemění. |
-| PM-V2-6 | Patička: radius 12 px u oranžového newsletterového bloku (od 768 px; na mobilu je blok přes celou šířku, tam zůstává rovný) a u bílé kontaktní karty (`.contact-box`). |
+| v2 sekce 1 | Pole hledání: radius 12 px, rámeček 1,5 px `#e4e4e4`, při `:focus-within` oranžový rámeček + stín `0 0 0 3px rgba(242,128,15,.15)`. Desktop: oranžové tlačítko `#f2800f`, tmavý text `#1a1d20`, bez rámečku, radius 8 px, odsazení 6 px, hover `#d96f08`, lupa vlevo pryč. Mobil: tlačítko je už dnes plně oranžové (v `ux.css`), jen tmavá lupa (kontrast), radius 12 px, 46×44 px beze změny. |
+| v2 sekce 2 | Přihlášení a Košík: bez rámečků a svislých oddělovačů (od 768 px), hover ikony oranžový, viditelný focus u Košíku. Odznak počtu: viz poznámka níže. Mobil: větší dotyková plocha ikon telefon a přihlášení (neviditelná, bez posunu). |
+| v2 sekce 3 | Panel našeptávače `#psearch3` (jen vzhled): navazuje na pole, oranžový rámeček, dolní rohy 12 px, stín. Mobil: stejná šířka jako pole. Polohu a výšku dál počítá skript vyhledávače. |
+| v2 sekce 4 | Detail produktu: H1 `clamp(22px, 17.6px + 1vw, 26px)` (kvůli `html{font-size:10px}` v šabloně jsou hodnoty v px, ne v rem). |
+| v2 sekce 5 | Cena bez DPH stejně výrazná (24 px tučně v detailu, 17 px tučně na kartě). HTML, pořadí ani obsah cen se nemění. |
+| v2 sekce 6 | Patička: radius 12 px u oranžového newsletterového bloku (od 768 px; na mobilu je blok přes celou šířku, tam zůstává rovný) a u bílé kontaktní karty (`.contact-box`). |
 
 ## Návod pro Honzu
-1. Administrace Shoptetu → vlož celý blok z `pm-header-v2.css` (od `/* PM-HEADER-V2 START */` po `/* PM-HEADER-V2 END */`) tam, kde už dřív bylo vlastní CSS. Pozor: dřívější práce s fonty byla v poli **Zápatí**; limit pole zápatí jsem neověřil (limit záhlaví je dle zadání 8192 znaků, blok má 3623). V záhlaví se CSS načte před prvním vykreslením; ve zdroji zápatí jsem ověřil, že CLS ani počet požadavků se nezhorší (tabulka níže), ale záhlaví je čistší.
-2. Uložit a zkontrolovat (viz seznam dole).
-3. Návrat zpět: smaž blok mezi `PM-HEADER-V2 START` a `END`. Jednu úpravu vrátíš smazáním její sekce (`PM-V2-n START` … `PM-V2-n END`).
+1. Administrace Shoptetu → Záhlaví: Ctrl+A, smazat, vložit celý obsah `shoptet-zahlavi-v2.html`, uložit. Zápatí nechat.
+2. Zkontrolovat (viz seznam dole). Návrat zpět: do Záhlaví vložit `shoptet-zahlavi-puvodni.html` (přesná kopie pole před změnou).
+3. Změnu `ux.css` a panelu lze vrátit i přes GitHub (README v kořeni, rollback 3.4.4).
 
-Kontrola na mobilu a desktopu: MENU → kategorie → podkategorie → zavřít; pole hledání → „vrut 6x100“ → našeptávač a oranžové tlačítko → odeslat; účet a košík (klepnutelnost, překrytí chatem Jarda); na desktopu detail produktu: cena a Vložit do košíku bez rolování.
+Kontrola na mobilu a desktopu: MENU → kategorie → podkategorie → zavřít; pole hledání → „vrut 6x100“ → našeptávač a oranžové tlačítko → odeslat; účet a košík; na desktopu detail produktu: cena a Vložit do košíku bez rolování.
 
 ## Naměřeno (lab, Chromium 4× CPU throttling u mobilu, medián z 5 běhů, 3 běhy u zápatí)
 Hodnoty: LCP ms / CLS / TBT ms. Poslední sloupec: počet požadavků (základ / CSS v záhlaví / CSS v zápatí).

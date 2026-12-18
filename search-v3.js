@@ -26,7 +26,7 @@
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.4.3';
+  var VERSION = '3.4.4';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -1130,8 +1130,12 @@
   var A = CONFIG.accent;
   var css = '' +
     'html.psearch-on ' + CONFIG.hideSelector.split(',').join(',html.psearch-on ') + '{display:none!important}' +
-    '#psearch3{position:fixed;z-index:100000010;background:#fff;color:#23272b;border:1px solid #d9dce0;border-radius:6px;' +
-    'box-shadow:0 10px 28px rgba(35,39,43,.18);overflow-y:auto;font:inherit;font-size:14px;line-height:1.35;display:none}' +
+    '#psearch3{position:fixed;z-index:100000010;background:#fff;color:#23272b;border:1px solid #d9dce0;border-radius:12px;' +
+    'box-shadow:0 14px 28px rgba(31,33,37,.14);overscroll-behavior:contain;overflow-y:auto;font:inherit;font-size:14px;line-height:1.35;display:none}' +
+    // 3.4.4: panel pod polem v hlavičce navazuje na pole (oranžový rámeček, dolní rohy 12 px); pole má při otevřeném panelu dolní rohy rovné
+    '#psearch3.ps-att{border:1.5px solid #f2800f;border-top-width:0;border-radius:0 0 12px 12px}' +
+    '#header #formSearchForm .search-input[aria-expanded=true]{border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}' +
+    '@media (max-width:767px){#header #formSearchForm .search-input[aria-expanded=true]~.btn{border-bottom-right-radius:0!important}}' +
     '#psearch3 a{color:inherit;text-decoration:none}' +
     '#psearch3 .ps-item{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:8px 12px;border-left:3px solid transparent}' +
     '#psearch3 .ps-item.on,#psearch3 .ps-item:hover{background:#fff6ec;border-left-color:' + A + '}' +
@@ -1421,9 +1425,13 @@
   function place() {
     if (!activeInput) return;
     var r = activeInput.getBoundingClientRect(), vw = document.documentElement.clientWidth || window.innerWidth;
+    // pole v hlavičce (#formSearchForm): panel těsně pod ním; na mobilu stejně široký jako pole, jinde min. 380 px
+    var att = !!(activeInput.closest && activeInput.closest('#formSearchForm'));
+    panel.classList.toggle('ps-att', att);
     var w = Math.min(Math.max(r.width, 380), vw - 16);
-    var left = Math.min(Math.max(8, r.left), vw - w - 8);
-    var top = r.bottom + 6;
+    if (att && vw < 768) w = r.width;
+    var left = att && vw < 768 ? r.left : Math.min(Math.max(8, r.left), vw - w - 8);
+    var top = r.bottom + (att ? 0 : 6);
     // mobil: klávesnice zmenšuje jen vizuální viewport (iOS, Chrome Android 108+), window.innerHeight zůstává plná →
     // panel by končil pod klávesnicí a tlačítko „Zobrazit všechny výsledky“ by nebylo vidět
     var vv = window.visualViewport, bottom = vv && vv.height ? vv.offsetTop + vv.height : window.innerHeight;

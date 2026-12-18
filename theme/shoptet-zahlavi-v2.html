@@ -1,0 +1,153 @@
+<link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
+<link rel="preload" as="style" href="https://fonts.bunny.net/css?family=inter:400,600,700,800|russo-one:400&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+
+<link rel="stylesheet" href="https://www.promontaz.cz/user/documents/upload/promontaz-v6.css?v=6">
+<link rel="stylesheet" href="https://www.promontaz.cz/user/documents/upload/promontaz-ui.css?v=6">
+
+<meta name="facebook-domain-verification" content="ouqi8v11ovz5d5tzg0k6m00q1nhp8m">
+
+<!-- PROMONTAZ CAROUSEL 6.9 -->
+<!-- Kriticke CSS proti bliknuti nativniho banneru -->
+<style id="pm-carousel-v6-9-critical">
+.pmc-wait .wide-carousel{
+  visibility:hidden!important;
+  height:0!important;
+  min-height:0!important;
+  padding:0 0 calc(31.25% - 16px)!important;
+  margin:10px auto 22px!important;
+  overflow:hidden!important;
+}
+@media(max-width:1279px){
+  .pmc-wait .wide-carousel{
+    padding-bottom:calc(41.667% - 12.7px)!important;
+  }
+}
+@media(max-width:991px){
+  .pmc-wait .wide-carousel{
+    padding-bottom:calc(55% + 1.8px)!important;
+  }
+}
+@media(max-width:767px){
+  .pmc-wait .wide-carousel{
+    padding-bottom:calc(105% - 21.2px)!important;
+    margin:6px 0 18px!important;
+  }
+}
+</style>
+
+<script id="pm-carousel-v6-9-init">
+(function(d){
+  d.classList.add("pmc-wait");
+  setTimeout(function(){
+    if(!d.classList.contains("pmc-ready")){
+      d.classList.remove("pmc-wait");
+      d.classList.add("pmc-fail");
+    }
+  },6000);
+})(document.documentElement);
+</script>
+
+<script
+  src="https://dotejdne-cmd.github.io/promontaz-search/assets/carousel/pm-carousel-6.9.0.js"
+  async
+  fetchpriority="high"
+  onerror="var d=document.documentElement;d.classList.remove('pmc-wait');d.classList.add('pmc-fail')">
+</script>
+
+<!-- PROMONTAZ SEARCH -->
+<script src="https://dotejdne-cmd.github.io/promontaz-search/search-v3.js" defer></script>
+
+<!-- CRO: Skryt prazdne hodnoceni produktu -->
+<style id="pm-cro-empty-rating-20261101">
+@supports selector(body:has(#ratingTab.no-comment)){
+  body.type-product:has(#ratingTab.no-comment)
+  .p-detail-info > .stars-wrapper{
+    display:none!important;
+  }
+}
+body.type-product #ratingTab.no-comment .rate-average,
+body.type-product #ratingTab.no-comment .rate-star-wrap,
+body.type-product #ratingTab.no-comment .rate-list{
+  display:none!important;
+}
+</style>
+
+<!-- SEARCH UX -->
+<style id="pm-sr-fix">
+#psearch-page:has(a)~#products-found{
+  display:none;
+}
+</style>
+
+<link
+  rel="stylesheet"
+  href="https://dotejdne-cmd.github.io/promontaz-search/ux.css?v=15"
+  media="print"
+  onload="this.media='all'">
+
+<style data-pm-purchase-cta>
+:is(.products-block .p-tools .btn-cart.add-to-cart-button, .p-detail .add-to-cart-button, .cart-widget a.btn-conversion[href="/kosik/"], body.in-kosik #continue-order-button, body.in-krok-1 #orderFormButton, body.in-krok-2 #submit-order) {
+  background-color: #f2800f !important;
+  border-color: #f2800f !important;
+  color: #23282d !important;
+}
+:is(.products-block .p-tools .btn-cart.add-to-cart-button, .p-detail .add-to-cart-button, .cart-widget a.btn-conversion[href="/kosik/"], body.in-kosik #continue-order-button, body.in-krok-1 #orderFormButton, body.in-krok-2 #submit-order):hover {
+  background-color: #e06f0e !important;
+  border-color: #e06f0e !important;
+}
+:is(.products-block .p-tools .btn-cart.add-to-cart-button, .p-detail .add-to-cart-button, .cart-widget a.btn-conversion[href="/kosik/"], body.in-kosik #continue-order-button, body.in-krok-1 #orderFormButton, body.in-krok-2 #submit-order, .search-form button[data-testid="searchBtn"]):focus-visible {
+  outline: 2px solid #23282d !important;
+  outline-offset: 3px;
+}
+:is(.products-block .p-tools .btn-cart.add-to-cart-button, .p-detail .add-to-cart-button, .cart-widget a.btn-conversion[href="/kosik/"], body.in-kosik #continue-order-button, body.in-krok-1 #orderFormButton, body.in-krok-2 #submit-order):is(:disabled, .disabled, [aria-disabled="true"]) {
+  background-color: #dedfe1 !important;
+  border-color: #dedfe1 !important;
+  color: #5a5f64 !important;
+}
+</style>
+<style data-pm-header-v2>
+.search-form button[data-testid="searchBtn"] {
+  background-color: #f2800f !important;
+  border-color: #f2800f !important;
+  color: #1a1d20 !important;
+}
+.search-form button[data-testid="searchBtn"]:hover {
+  background-color: #d96f08 !important;
+  border-color: #d96f08 !important;
+}
+body.type-detail .p-detail-inner-header h1 {
+  font-size: clamp(22px, 17.6px + 1vw, 26px);
+  line-height: 1.25;
+}
+body.type-detail .p-final-price-wrapper .price-additional {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #24242e;
+}
+.products-block .p .price-additional {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #24242e;
+}
+</style>
+<style data-pm-secondary-contrast>
+body.in-kosik button[data-testid="buttonSubmitDiscountCoupon"] {
+  background-color: #f2f3f4 !important;
+  border-color: #71777c !important;
+  color: #23282d !important;
+}
+body.in-kosik button[data-testid="buttonSubmitDiscountCoupon"]:hover {
+  background-color: #dedfe1 !important;
+}
+body.in-kosik button[data-testid="buttonSubmitDiscountCoupon"]:focus-visible {
+  outline: 2px solid #23282d !important;
+  outline-offset: 3px;
+}
+body.in-kosik .contact-box h4,
+body.in-kosik .contact-box a:is([href^="tel:"], [href^="mailto:"]),
+body.in-kosik .extra.discount a[href="/registrace/"] {
+  color: #a94a00 !important;
+}
+</style>
