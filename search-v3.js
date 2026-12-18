@@ -21,12 +21,15 @@
    Události analytiky jdou se send_to do GA4 jako události Shoptetu (dřív bez send_to jen do Google Ads).
    3.4.3: obchodní řazení – obecný dotaz (vruty, šrouby…) ukáže různé druhy a kategorie mezi podobně relevantními
    výsledky, popularita z indexu (poptávka na trhu + hrubá prodejnost, build-pop.mjs) rozhoduje jen mezi stejně
-   relevantními; v prázdném poli „Často hledané“. Přesná shoda má vždy přednost. Viz docs/RAZENI.md. */
+   relevantními; v prázdném poli „Často hledané“. Přesná shoda má vždy přednost. Viz docs/RAZENI.md.
+   3.5.0: u každého výsledku v panelu množství a tlačítko do košíku (jako rychlá objednávka): produkt se přidá nativní funkcí
+   Shoptetu (shoptet.cartShared.addToCart), údaje (productId, priceId, min/násobek množství) se čtou z formuláře na stránce produktu.
+   Produkty s výběrem (varianty, příplatky), bez ceny nebo mimo web Shoptetu zůstávají odkazem na detail. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.4.4';
+  var VERSION = '3.5.0';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -59,6 +62,7 @@
     // Otevře ho: vložení víceřádkového textu do pole, odkaz #seznam-materialu, prvek s atributem
     // data-psearch-material, položka v panelu po kliknutí do prázdného pole. false = vypnuto.
     material: true,
+    cart: true,                           // množství + tlačítko do košíku u výsledků v panelu (3.5.0); false = jen odkazy
     quoteUrl: '/nacenit-material/',        // formulář nacenění (předvyplní se text, odesílá zákazník)
     quoteLink: true,                       // na stránce nacenění viditelný odkaz „Vyhledat celý seznam materiálu“
     gaSendTo: '',                          // cíl událostí GA4 (send_to); '' = jako Shoptet (route GA4), jinak měřicí ID z gtag config
@@ -1188,7 +1192,30 @@
     '#psearch-page .ps-note a{color:inherit;font-weight:600;text-decoration:underline}' +
     '#psearch-page a.ps-card,#psearch-page a.ps-card *{text-decoration:none!important}' +
     '#psearch-page .ps-card .ps-name,#psearch-page .ps-card .ps-price{display:block}' +
+    // 3.5.0: množství + košík u výsledku. Řádek = odkaz na produkt + ovládání vedle něj (ovládání nesmí být uvnitř odkazu)
+    '#psearch3 .ps-row{display:flex;flex-wrap:wrap;align-items:center}' +
+    '#psearch3 .ps-row .ps-item{flex:1 1 0;min-width:0}' +
+    '#psearch3 .ps-row{border-left:3px solid transparent}#psearch3 .ps-row .ps-item,#psearch3 .ps-row .ps-item.on,#psearch3 .ps-row .ps-item:hover{border-left:0;background:none}' +
+    '#psearch3 .ps-row:hover,#psearch3 .ps-row.on,#psearch3 .ps-row:focus-within{background:#fff6ec;border-left-color:' + A + '}' +
+    '#psearch3 .ps-buy{flex:none;align-self:stretch;display:flex;align-items:center;gap:6px;padding:0 12px 0 4px}' +
+    '#psearch3 .ps-q{box-sizing:border-box;width:54px;height:38px;margin:0;padding:0 4px;border:1px solid #cfd3d7;border-radius:8px;background:#fff;color:#23272b;font:inherit;font-size:14px;text-align:center;box-shadow:none}' +
+    '#psearch3 .ps-q:focus{outline:0;border-color:' + A + ';box-shadow:0 0 0 3px rgba(242,128,15,.18)}' +
+    '#psearch3 .ps-add{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;width:42px;height:38px;margin:0;padding:0;border:0;border-radius:8px;' +
+    'background:#f2800f;color:#1a1d20;font:inherit;font-size:14px;font-weight:600;line-height:1;cursor:pointer;white-space:nowrap}' +
+    '#psearch3 .ps-add:hover{background:#d96f08}#psearch3 .ps-add:focus-visible{outline:3px solid #1a1d20;outline-offset:1px}' +
+    '#psearch3 .ps-add svg{width:20px;height:20px;flex:none}' +
+    '#psearch3 .ps-add span{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}' +
+    '#psearch3 .ps-add:disabled{cursor:default;opacity:.65}' +
+    '#psearch3 .ps-add.ok{background:#2e7d32;color:#fff;opacity:1}' +
+    '#psearch3 .ps-bmsg{flex:0 0 100%;box-sizing:border-box;padding:0 12px 8px 62px;font-size:12px;line-height:1.35;color:#8a3b00}' +
+    '#psearch3 .ps-bmsg:empty{display:none}' +
+    '#psearch3 .ps-bmsg a{color:inherit;text-decoration:underline}' +
+    '#psearch3 .ps-bmsg.okm{color:#2e7d32}' +
     '@media (max-width:600px){#psearch3 .ps-item{grid-template-columns:40px 1fr auto;gap:10px}#psearch3 .ps-img{width:40px;height:40px}' +
+    // mobil: ovládání pod názvem (pod obrázkem se ztrácí místo), tlačítko s popiskem, pole 16 px (iOS jinak přiblíží stránku)
+    '#psearch3 .ps-row .ps-item{flex:0 0 100%;padding-bottom:4px}#psearch3 .ps-buy{flex:0 0 100%;box-sizing:border-box;padding:0 12px 10px 62px}' +
+    '#psearch3 .ps-q{width:64px;height:44px;font-size:16px}#psearch3 .ps-add{flex:1;width:auto;height:44px}' +
+    '#psearch3 .ps-add span{position:static!important;width:auto;height:auto;overflow:visible;clip:auto}' +
     '#psearch3 .ps-cat{padding:7px 12px}#psearch3 .ps-x{flex-basis:48px}' +
     '#psearch-page .ps-grid{grid-template-columns:1fr}}';
   var st = document.createElement('style');
@@ -1506,6 +1533,121 @@
     renderHistory();
   }
 
+  // ===== KOŠÍK (3.5.0) =====
+  // Přidání dělá nativní funkce Shoptetu (shoptet.cartShared.addToCart): aktualizuje počítadlo v hlavičce, měření i ostatní
+  // skripty e-shopu. Údaje o produktu (productId, priceId, min/násobek/max množství) se čtou z formuláře na stránce produktu –
+  // index je nemá a odhadovat je z čísel v kódu by bylo nebezpečné. Produkt s výběrem (varianta, příplatek, parametr) se nepřidává
+  // naslepo: zákazníka pošleme na jeho stránku.
+  var CART_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>';
+  var cartCache = {}, cartChain = Promise.resolve();
+  function cartReady() {
+    var sh = window.shoptet;
+    if (!CONFIG.cart || !(sh && sh.cartShared && typeof sh.cartShared.addToCart === 'function')) return false;
+    if (sh.config && sh.config.orderingProcess && sh.config.orderingProcess.active) return false; // košík a pokladna se po přidání nepřekreslí
+    return !/(^|\s)(in-kosik|in-krok-\d)(\s|$)/.test(document.body.className);
+  }
+  function canBuy(it) {
+    return it.price > 0 && !it.from && safeUrl(it.url) && it.url.indexOf(location.origin + '/') === 0 && cartReady();
+  }
+  function buyHtml(it) {
+    var nm = esc(it.name);
+    return '<div class="ps-buy"><input class="ps-q" type="text" inputmode="numeric" autocomplete="off" value="1" maxlength="7" aria-label="Množství: ' + nm + '">' +
+      '<button type="button" class="ps-add" aria-label="Přidat do košíku: ' + nm + '">' + CART_ICON + '<span>Do košíku</span></button></div>';
+  }
+  function num(v, d) { var n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return n > 0 ? n : d; }
+  function cartInfo(it) {
+    var u = it.url;
+    if (cartCache[u]) return cartCache[u];
+    var p = fetch(u, { credentials: 'same-origin' }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.text();
+    }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var f = doc.querySelector('#product-detail-form') || doc.querySelector('form.pr-action');
+      if (!f) return null;
+      var g = function (n) { var x = f.querySelector('input[name="' + n + '"]'); return x ? x.value : ''; };
+      var pid = g('productId'), prid = g('priceId');
+      if (!/^\d{1,12}$/.test(pid) || !/^\d{1,12}$/.test(prid)) return null;
+      var btn = f.querySelector('button.add-to-cart-button');
+      if (!btn || btn.disabled) return null;
+      if (f.querySelector('select,input[type=radio],input[type=checkbox],input[type=file],textarea,input[name^="parameterValueId"],input[name^="surcharge"]')) return null;
+      var a = f.querySelector('input[name="amount"]');
+      var at = function (n) { return a ? a.getAttribute(n) : null; };
+      return { pid: pid, prid: prid, lang: g('language') || 'cs', min: num(at('min'), 1), step: num(at('step'), 1), max: num(at('max'), 99999), dec: parseInt(at('data-decimals'), 10) || 0 };
+    });
+    cartCache[u] = p;
+    p.then(function (v) { if (!v) delete cartCache[u]; }, function () { delete cartCache[u]; });
+    return p;
+  }
+  function amtText(v) { return String(Math.round(v * 1000) / 1000).replace('.', ','); }
+  // přání zákazníka → platné množství pro daný produkt; reason = proč se změnilo
+  function fitAmount(want, inf) {
+    var v = want, why = '';
+    if (inf.dec === 0 && Math.abs(v - Math.round(v)) > 1e-9) { v = Math.ceil(v); why = 'Prodává se po celých kusech: ' + amtText(v) + '.'; }
+    if (v < inf.min) { v = inf.min; why = 'Nejmenší množství je ' + amtText(v) + '.'; }
+    var k = v / inf.step;
+    if (Math.abs(k - Math.round(k)) > 1e-6) { v = Math.ceil(k - 1e-6) * inf.step; why = 'Prodává se po násobcích ' + amtText(inf.step) + ': ' + amtText(v) + '.'; }
+    if (v > inf.max) { v = inf.max; why = 'Největší množství je ' + amtText(v) + '.'; }
+    return { v: Math.round(v * 1000) / 1000, why: why };
+  }
+  function bnote(row, html, ok) {
+    var m = row.querySelector('.ps-bmsg');
+    if (!m) return;
+    m.className = 'ps-bmsg' + (ok ? ' okm' : '');
+    m.innerHTML = html || '';
+  }
+  function detailLink(it, text) { return '<a href="' + esc(it.url) + '">' + text + '</a>'; }
+  // jedno přidání = počká na událost Shoptetu ShoptetCartUpdated (nativní funkce nic nevrací); fronta, ať se události nepletou
+  function addOne(inf, amount) {
+    return new Promise(function (ok, ko) {
+      var t = null;
+      function fin(res) {
+        clearTimeout(t);
+        document.removeEventListener('ShoptetCartUpdated', onUp);
+        res ? ok() : ko(new Error('cart'));
+      }
+      function onUp() { fin(true); }
+      document.addEventListener('ShoptetCartUpdated', onUp);
+      t = setTimeout(function () { fin(false); }, 8000);
+      try { window.shoptet.cartShared.addToCart({ productId: inf.pid, priceId: inf.prid, language: inf.lang, amount: String(amount) }, true); }
+      catch (e) { fin(false); }
+    });
+  }
+  function buy(row) {
+    var it = results[Number(row.getAttribute('data-r'))];
+    var q = row.querySelector('.ps-q'), btn = row.querySelector('.ps-add');
+    if (!it || !q || !btn || btn.disabled) return;
+    var raw = q.value.trim().replace(',', '.');
+    var want = /^\d+(\.\d+)?$/.test(raw) ? parseFloat(raw) : NaN;
+    if (!(want > 0)) { q.value = '1'; q.select(); return bnote(row, 'Zadejte množství jako číslo, např. 10.'); }
+    btn.disabled = true; bnote(row, '');
+    var q0 = activeInput ? activeInput.value.trim() : lastQuery;
+    cartInfo(it).then(function (inf) {
+      if (!inf) { btn.disabled = false; return bnote(row, 'Tento produkt se přidává na jeho stránce (výběr varianty nebo parametrů). ' + detailLink(it, 'Otevřít produkt')); }
+      var fit = fitAmount(want, inf);
+      if (fit.why) { btn.disabled = false; q.value = amtText(fit.v); q.select(); return bnote(row, fit.why + ' Potvrďte tlačítkem.'); }
+      cartChain = cartChain.then(function () { return addOne(inf, fit.v); }).then(function () {
+        btn.classList.add('ok'); btn.setAttribute('aria-label', 'V košíku: ' + it.name);
+        bnote(row, 'Přidáno do košíku (' + amtText(fit.v) + ').', true);
+        say('Přidáno do košíku: ' + it.name);
+        track('naseptavac_kosik', { search_term: q0, pozice: Number(row.getAttribute('data-r')) + 1, produkt: it.name, mnozstvi: fit.v });
+        setTimeout(function () { btn.classList.remove('ok'); btn.setAttribute('aria-label', 'Přidat do košíku: ' + it.name); btn.disabled = false; }, 2500);
+      }, function () {
+        btn.disabled = false;
+        bnote(row, 'Přidání do košíku se nepodařilo. ' + detailLink(it, 'Otevřít produkt'));
+      });
+    }, function () {
+      btn.disabled = false;
+      bnote(row, 'Údaje o produktu se nepodařilo načíst. ' + detailLink(it, 'Otevřít produkt'));
+    });
+  }
+  // údaje z detailu se načtou předem, jakmile zákazník sáhne na množství nebo tlačítko (kliknutí pak proběhne hned)
+  function warmCart(e) {
+    var row = e.target.closest && e.target.closest('.ps-row');
+    var it = row && results[Number(row.getAttribute('data-r'))];
+    if (it && e.target.closest('.ps-buy')) cartInfo(it).catch(function () {});
+  }
+
   var expanded = false, restQuery = '';
   function render(q, res, isExpanded, note) {
     results = res.items; cursor = -1; lastTotal = res.total; expanded = !!isExpanded;
@@ -1533,10 +1675,11 @@
       var meta = [];
       if (it.manufacturer) meta.push('<span>' + esc(it.manufacturer) + '</span>');
       if (it.code) meta.push('<span>kód ' + esc(it.code) + '</span>');
-      return '<a class="ps-item" role="option" data-i="' + i + '" href="' + (safeUrl(it.url) ? esc(it.url) : '#') + '">' +
+      var link = '<a class="ps-item" role="option" data-i="' + i + '" href="' + (safeUrl(it.url) ? esc(it.url) : '#') + '">' +
         (it.img ? '<img class="ps-img" loading="lazy" alt="" data-o="' + esc(it.img) + '" src="' + esc(CONFIG.thumb(it.img)) + '">' : '<span class="ps-img"></span>') +
         '<span><span class="ps-name">' + highlight(it.name, res.terms) + '</span><span class="ps-meta">' + meta.join('') + '</span></span>' +
         '<span class="ps-price">' + priceHtml(it) + (it.stock ? '<span class="ps-stock">Skladem</span>' : '') + '</span></a>';
+      return canBuy(it) ? '<div class="ps-row" role="presentation" data-r="' + i + '">' + link + buyHtml(it) + '<div class="ps-bmsg" role="status"></div></div>' : link;
     }).join('');
     html += catsHtml(res.cats, 'Kategorie:');
     if (!expanded && res.total > res.items.length) {
@@ -1587,7 +1730,10 @@
     var nodes = panel.querySelectorAll(NAV);
     if (!nodes.length) return;
     cursor = (i + nodes.length) % nodes.length;
-    nodes.forEach(function (n, j) { n.classList.toggle('on', j === cursor); n.id = 'psearch3-o' + j; n.setAttribute('aria-selected', j === cursor ? 'true' : 'false'); });
+    nodes.forEach(function (n, j) {
+      n.classList.toggle('on', j === cursor); n.id = 'psearch3-o' + j; n.setAttribute('aria-selected', j === cursor ? 'true' : 'false');
+      if (n.parentNode && n.parentNode.classList && n.parentNode.classList.contains('ps-row')) n.parentNode.classList.toggle('on', j === cursor);
+    });
     if (activeInput) activeInput.setAttribute('aria-activedescendant', nodes[cursor].id);
     nodes[cursor].scrollIntoView({ block: 'nearest' });
   }
@@ -1917,8 +2063,21 @@
     if (o && t.src !== o) { t.removeAttribute('data-o'); t.src = o; } else t.style.visibility = 'hidden';
   }
 
-  panel.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  // klik do panelu nesmí vzít fokus poli hledání – kromě pole množství (tam se píše)
+  panel.addEventListener('mousedown', function (e) { if (!(e.target.closest && e.target.closest('.ps-q'))) e.preventDefault(); });
+  panel.addEventListener('mouseover', warmCart);
+  panel.addEventListener('focusin', warmCart);
+  panel.addEventListener('focusin', function (e) { if (e.target.classList && e.target.classList.contains('ps-q')) e.target.select(); });
+  panel.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (!t.classList || !t.classList.contains('ps-q')) return;
+    if (e.key === 'Enter') { e.preventDefault(); buy(t.closest('.ps-row')); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (activeInput) activeInput.focus({ preventScroll: true }); close(); }
+  });
   panel.addEventListener('click', function (e) {
+    var add = e.target.closest('.ps-add');
+    if (add) { e.preventDefault(); return buy(add.closest('.ps-row')); }
+    if (e.target.closest('.ps-buy')) return;                       // klik vedle tlačítka (pole množství) nic neotevírá
     var el = e.target.closest('[data-x],[data-i]');
     if (!el) return;
     e.preventDefault();
