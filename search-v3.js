@@ -26,12 +26,13 @@
    Shoptetu (shoptet.cartShared.addToCart), údaje (productId, priceId, min/násobek množství) se čtou z formuláře na stránce produktu.
    Produkty s výběrem (varianty, příplatky), bez ceny nebo mimo web Shoptetu zůstávají odkazem na detail.
    3.5.1: mobil – jen ikona košíku vpravo pod cenou (řádek o ~35 % nižší), po přidání se schová klávesnice.
-   3.6.0: seznam materiálu umí přidat jisté položky najednou do košíku (rychlá objednávka bez nové funkce). */
+   3.6.0: seznam materiálu umí přidat jisté položky najednou do košíku (rychlá objednávka bez nové funkce).
+   3.6.1: u obecného dotazu (jedno slovo druhu zboží) se drobnosti (levný kus bez silné poptávky: štítky, zátky, dutinky…) řadí až za běžné zboží; konkrétní dotaz beze změny. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.6.0';
+  var VERSION = '3.6.1';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -895,6 +896,7 @@
         if (qwords) s += (qwords === 1 ? HEAD_BONUS : HEAD_BONUS_MULTI) * headHit(id, qset);
         if (!qset.sada && !qset.sady && !qset.set && /^(sada|sady|set)$/.test(headWords(id).first)) s -= SET_PENALTY; // sada vrutů není vrut
         if (it[7]) s += STOCK_BONUS;                                         // skladem – jen při podobné relevanci
+        if (intent && isTrifle(it, id)) s -= TRIFLE_PENALTY;                           // jen obecný dotaz: drobnost (štítek, zátka, dutinka…) až za běžné zboží; konkrétní dotaz (víc slov, rozměr, kód) beze změny
         var r = s;                                                           // shoda bez délky názvu (pro rozmanitost)
         s += 0.3 / (1 + nm.length / 40);
         return { id: id, s: s, r: r };
@@ -907,6 +909,12 @@
       terms = words.concat(words.map(stem), terms).filter(function (t) { if (seenT[t]) return false; seenT[t] = 1; return true; });
       return result(scored, limit, terms, { corrected: corrected });
     }
+    // Drobnost (3.6.1): levný kus (do TRIFLE_PRICE Kč za 1 ks) bez silné poptávky (popularita pod TRIFLE_POP; WAGO svorky, úhelníky mají 54–72), není varianta.
+    // Štítky, zátky, dutinky, objímky, pojistky… zákazník většinou nehledá jako první; při podobné relevanci jsou až za běžným zbožím.
+    // Postih je malý (menší než „skladem“ + hlava názvu), shoda dotazu, kód, EAN ani rozměr se kvůli němu nepřeskočí;
+    // metrové zboží (kabely, 7 Kč/m) a cokoli s poptávkou se netýká.
+    var TRIFLE_PRICE = 10, TRIFLE_PENALTY = 0.5, TRIFLE_POP = 50;
+    function isTrifle(it, id) { return it[3] > 0 && it[3] < TRIFLE_PRICE && it[10] === 'ks' && !it[8] && popOf(id) < TRIFLE_POP; }
     var HEAD_BONUS = 2.5, HEAD_BONUS_MULTI = 0.5, STOCK_BONUS = 0.6, SET_PENALTY = 1.5, CAT_INTENT = 1, headCache = new Map();
     // Popularita (3.4.3): 0–99 na pozici 12 indexu (build-pop.mjs: poptávka na trhu + vlastní prodejnost, log. stupnice).
     // Konkrétní dotaz: rozhoduje jen při úplně stejném skóre (přesná shoda, rozměr ani kód se nikdy nepřeskočí).

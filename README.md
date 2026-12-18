@@ -191,3 +191,8 @@ Mobilní našeptávač: u výsledku jen ikona košíku (jako Haspl) s polem mno�
 - Řádek přidaný z okna dostane „V košíku ✓“ a podruhé se nepřidá (ochrana proti dvojímu kliknutí). „Poslat k nacenění“ zůstává (když je co přidat, je jako druhé, bílé tlačítko – návrat jednoho řádku v `summary()`).
 - Měření: `seznam_materialu` s `akce: kosik`, `radku`, `pridano`, `nepridano`. Žádná nová stránka ani „rychlá objednávka“ navíc.
 - Ověřeno na živém webu (desktop a Pixel 7): seznam o 4 řádcích → přidány 2 jisté (12 ks v košíku), nejistý a nenalezený vypsány.
+
+## 3.6.1 (stabilní) – drobnosti až za běžné zboží
+**Stabilní = 3.6.1.** Rollback: `psearch.stable` = `3.6.0` a push do `main`.
+U **obecného dotazu** (jedno slovo druhu zboží: „zátka“, „samolepka“, „dutinka“, „roz“) se levný kus bez silné poptávky (cena pod 10 Kč za 1 ks, jednotka ks, ne varianta, popularita pod 50) řadí o 0,5 bodu níž, takže mezi stejně relevantními jsou napřed běžnější produkty. Konkrétní dotazy (víc slov, rozměr, kód, EAN) beze změny; kabely (m) a zboží se silnou poptávkou (WAGO svorky, úhelníky) se netýká. Zasáhne ~700 z 16 265 produktů; regresní sada 88 dotazů: 0 změn v prvních 60 výsledcích (`tools/regress.mjs`, živý index). Ladění: `TRIFLE_PRICE`, `TRIFLE_PENALTY`, `TRIFLE_POP`.
+Poznámka k datům: popularita se v `build-pop.mjs` dělí mezi produkty, které dotaz najde, proto mají i levné drobnosti (zátky BIMED, samolepky CUPRO) 30–48 bez skutečného prodeje; práh 50 to pokrývá.
