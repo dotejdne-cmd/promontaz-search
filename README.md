@@ -181,3 +181,6 @@ Podrobně: `docs/RAZENI.md` (zdroje, výpočet, obnova podkladů, příprava na 
 - Ověřeno na živém webu (Chromium, desktop 1280 a Pixel 7, lokálně podepsaný skript): přidání 3 ks → počítadlo 0 → 3. V testu se do košíku přidala položka jen v anonymní relaci testovacího prohlížeče.
 - `ux.css` v19: na detailu produktu do 479 px se „bez DPH“ překrývalo s polem množství (reprodukováno 320–411 px); množství má vlastní řádek. Rollback: revert `ux.css`.
 - Neověřeno: skutečná dotyková klávesnice, produkty s násobky/desetinným množstvím (na živém webu nenalezeny), klávesnicové ovládání košíku (Tab z pole hledání panel zavírá – pole množství jde jen myší/dotykem).
+
+## 3.5.1 (stabilní)
+Mobilní našeptávač: u výsledku jen ikona košíku (jako Haspl) s polem množství vpravo pod cenou, hláška „Přidáno do košíku“ vlevo ve stejném řádku (řádek ~35 % nižší, fotka 44 px), po přidání se na dotykovém zařízení schová klávesnice (panel zůstává). Desktop beze změny. Rollback: `psearch.stable` = `3.5.0`.
