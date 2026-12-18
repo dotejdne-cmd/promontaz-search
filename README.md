@@ -153,7 +153,7 @@ Podrobně: `docs/ROZVOJ-3.4.md` (kap. 5, 6, 8) a `docs/KVALITA-DAT.md` (soupis c
 - kontrola kvality: produkty s variantami pytel × paleta už nejsou „bez jednotky“ (`variantyBezJednotky`).
 - Rollback: `psearch.stable` = `3.4.1` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
 
-## 3.4.4 (kandidát, 12/2026) – vzhled hlavičky v2
+## 3.4.4 (stabilní, 12/2026) – vzhled hlavičky v2
 
 Jen vzhled, žádná změna vyhledávání ani indexu. Panel `#psearch3` pod polem v hlavičce navazuje na pole (oranžový rámeček, dolní rohy 12 px, stín), pole má při otevřeném panelu dolní rohy rovné; na mobilu je panel stejně široký jako pole. Ostatní pole `input[name="string"]` mají panel jako dřív. Doprovodné změny: `ux.css` v18 (pole a tlačítko Hledat, přihlášení a košík, zaoblení patičky; mobilní pravidla v5 upravena na místě) a nové Záhlaví Shoptetu (`theme/shoptet-zahlavi-v2.html`, odkaz `ux.css?v=15`). Návod, měření a snímky: `theme/README.md`.
 
