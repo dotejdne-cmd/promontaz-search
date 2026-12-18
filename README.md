@@ -126,7 +126,7 @@ Podrobně (měření, škálování, náklady, analytika, rollback): **`docs/ROZ
 - **relevance**: výrobek před příslušenstvím (jističe → Jistič…, šrouby → Šroub…), účelové dotazy (silikon do koupelny, kabel do země, vruty do pergoly, voděodolná zásuvka, čokoláda…), `jistič 3f b16` → 3p.
 - **kategorie** k výsledkům jen z adres ověřených v menu e-shopu (`MENU_URL`, výchozí titulní stránka; `index.json → catUrl, grpUrl`).
 - **historie** hledání a prohlížených produktů jen v prohlížeči a jen se souhlasem „personalizace“; **filtry** Skladem / Výrobce na /vyhledavani/; **ARIA** combobox.
-- **seznam materiálu** (`search-v3-material.js`, načte se až po otevření; `#seznam-materialu`, vložení víceřádkového textu): dohledání položek, výběr, jednotky, kopírování a předání do formuláře nacenění. Do košíku nic nepřidává.
+- **seznam materiálu** (`search-v3-material.js`, načte se až po otevření; `#seznam-materialu`, vložení víceřádkového textu): dohledání položek, výběr, jednotky, kopírování, předání do formuláře nacenění a (od 3.6.0) přidání jistých řádků najednou do košíku.
 - **kvalita dat**: `quality.json` a `status.json → kvalita` (diagnostika, zveřejnění neblokuje).
 - **testy**: `node --test test/*.test.mjs`; prohlížečové `node tools/e2e.mjs --browsers chromium,firefox,webkit` (v Actions); škálování `node --expose-gc tools/scale.mjs`.
 - Rollback: `psearch.stable` = `3.3.2` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
@@ -196,3 +196,11 @@ Mobilní našeptávač: u výsledku jen ikona košíku (jako Haspl) s polem mno�
 **Stabilní = 3.6.1.** Rollback: `psearch.stable` = `3.6.0` a push do `main`.
 U **obecného dotazu** (jedno slovo druhu zboží: „zátka“, „samolepka“, „dutinka“, „roz“) se levný kus bez silné poptávky (cena pod 10 Kč za 1 ks, jednotka ks, ne varianta, popularita pod 50) řadí o 0,5 bodu níž, takže mezi stejně relevantními jsou napřed běžnější produkty. Konkrétní dotazy (víc slov, rozměr, kód, EAN) beze změny; kabely (m) a zboží se silnou poptávkou (WAGO svorky, úhelníky) se netýká. Zasáhne ~700 z 16 265 produktů; regresní sada 88 dotazů: 0 změn v prvních 60 výsledcích (`tools/regress.mjs`, živý index). Ladění: `TRIFLE_PRICE`, `TRIFLE_PENALTY`, `TRIFLE_POP`.
 Poznámka k datům: popularita se v `build-pop.mjs` dělí mezi produkty, které dotaz najde, proto mají i levné drobnosti (zátky BIMED, samolepky CUPRO) 30–48 bez skutečného prodeje; práh 50 to pokrývá.
+
+### Ověření stabilní 3.6.1 na živém webu (18. 12. 2026)
+Chromium, desktop 1280 px a Pixel 7, bez podstrčeného skriptu (panel `data-version` = 3.6.1), analytika zablokována:
+- **Obecné dotazy:** zátka, samolepka, vruty, kabel, jistič 16a – výsledky smysluplné; u „zátka“ a „samolepka“ jsou napřed dražší běžné kusy, u „vruty“, „kabel“ a „jistič“ beze změny.
+- **Přesné vyhledávání:** `cyky 3x2,5` (3 výsledky), kód `EL_KAB_17022` (1), EAN `8591530100053` (1), „izolační páska“ (izolepy EMOS dál v prvních výsledcích), nesmysl → prázdný výsledek.
+- **Košík z panelu:** množství 2 → počítadlo v hlavičce 2, „Přidáno do košíku (2)“; **seznam materiálu:** jistý řádek přidán (počítadlo 5), nenalezený vypsán jako „nepřidáno“. Bez chyb JS na obou zařízeních.
+- Neověřeno: skutečná dotyková klávesnice a produkty s násobky/desetinným množstvím (na webu nenalezeny). Test do košíku přidával jen v anonymní relaci testovacího prohlížeče.
+- **Další změny řazení se zatím nedělají** – čeká se na reálná zákaznická data (GA4 `naseptavac_hledani`, `naseptavac_klik`, `naseptavac_kosik`).

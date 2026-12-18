@@ -132,9 +132,7 @@ Otevření: vložení víceřádkového textu do vyhledávání (nabídne „Vyh
   limitem formuláře 5000 znaků (dlouhý seznam se zkrátí s poznámkou). **Nic se neodesílá** – odesílá zákazník.
   Z jiné stránky beze změny: koncept + přechod na /nacenit-material/#poptavka. Původní tlačítka „Poptat
   materiál“, témata a přílohy zůstávají. Vypnutí odkazů: `CONFIG.quoteLink = false`.
-- **Do košíku se nic nepřidává.** Shoptet má funkci `shoptet.cartShared.addToCart`, ale její chování s minimy,
-  násobky, variantami a s „ProMontaz Cart Manager“ na stránce košíku nebylo možné ověřit bez zásahu do živého
-  košíku – proto vypnuto. Doporučení: ověřit na testovací kopii e-shopu a pak doplnit tlačítko „Vložit do košíku“.
+- **Košík (od 3.5.0 a 3.6.0):** nativní `shoptet.cartShared.addToCart` se ověřila na živém webu (údaje productId/priceId/minimum/násobek se čtou z formuláře na stránce produktu). Množství + ikona u výsledku v panelu (3.5.x) a „Přidat do košíku“ v seznamu materiálu pro jisté řádky (3.6.0); nejisté, bez ceny a s variantou se nepřidávají. Viz README.
 - Obsah seznamu nejde do analytiky (jen počty řádků a stavů).
 
 ## 6. Analytika (GA4 / dataLayer)

@@ -21,6 +21,14 @@ Principy: Algolia – vlastní řazení (popularita, prodeje) jen jako rozhodnut
 přesností, aby remízy vznikaly (proto stupnice 0–99 místo přesných čísel); Baymard – našeptávač má zákazníka
 navést k druhům zboží a správným pojmům (proto rozmanitost a odkazy na kategorie u obecných dotazů).
 
+4. **Drobnosti (3.6.1).** Jen u obecného dotazu: levný kus (cena pod `TRIFLE_PRICE` = 10 Kč za 1 ks, jednotka ks, ne
+   varianta) s popularitou pod `TRIFLE_POP` = 50 dostane −`TRIFLE_PENALTY` = 0,5 ke skóre (štítky, zátky, dutinky,
+   samolepky). Jen mírné posunutí mezi podobně relevantními; konkrétní dotaz, kód, EAN, rozměr, kabely na metry a zboží
+   se silnou poptávkou (WAGO svorky, úhelníky) se netýká. Zasahuje ~700 produktů. Ověření: regresní sada 88 dotazů beze
+   změn, u „zátka“, „samolepka“, „dutinka“ jsou napřed dražší běžné kusy. Pozor: popularita se dělí mezi produkty, které
+   dotaz najde, takže levné drobnosti mají občas 30–48 bez skutečného prodeje (proto práh 50). Další úpravy řazení až
+   podle reálných dat zákazníků.
+
 ## Zdroje popularity (build-pop.mjs → položka indexu, pozice 12, hodnota 0–99)
 
 | Zdroj | Soubor | Co obsahuje | Stav 12/2026 |
