@@ -24,12 +24,13 @@
    relevantními; v prázdném poli „Často hledané“. Přesná shoda má vždy přednost. Viz docs/RAZENI.md.
    3.5.0: u každého výsledku v panelu množství a tlačítko do košíku (jako rychlá objednávka): produkt se přidá nativní funkcí
    Shoptetu (shoptet.cartShared.addToCart), údaje (productId, priceId, min/násobek množství) se čtou z formuláře na stránce produktu.
-   Produkty s výběrem (varianty, příplatky), bez ceny nebo mimo web Shoptetu zůstávají odkazem na detail. */
+   Produkty s výběrem (varianty, příplatky), bez ceny nebo mimo web Shoptetu zůstávají odkazem na detail.
+   3.5.1: mobil – jen ikona košíku vpravo pod cenou (řádek o ~35 % nižší), po přidání se schová klávesnice. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.5.0';
+  var VERSION = '3.5.1';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -1211,12 +1212,13 @@
     '#psearch3 .ps-bmsg:empty{display:none}' +
     '#psearch3 .ps-bmsg a{color:inherit;text-decoration:underline}' +
     '#psearch3 .ps-bmsg.okm{color:#2e7d32}' +
-    '@media (max-width:600px){#psearch3 .ps-item{grid-template-columns:40px 1fr auto;gap:10px}#psearch3 .ps-img{width:40px;height:40px}' +
-    // mobil: ovládání pod názvem (pod obrázkem se ztrácí místo), tlačítko s popiskem, pole 16 px (iOS jinak přiblíží stránku)
-    '#psearch3 .ps-row .ps-item{flex:0 0 100%;padding-bottom:4px}#psearch3 .ps-buy{flex:0 0 100%;box-sizing:border-box;padding:0 12px 10px 62px}' +
-    '#psearch3 .ps-q{width:64px;height:44px;font-size:16px}#psearch3 .ps-add{flex:1;width:auto;height:44px}' +
-    '#psearch3 .ps-add span{position:static!important;width:auto;height:auto;overflow:visible;clip:auto}' +
-    '#psearch3 .ps-cat{padding:7px 12px}#psearch3 .ps-x{flex-basis:48px}' +
+    '@media (max-width:600px){#psearch3 .ps-item{grid-template-columns:44px 1fr auto;gap:10px}#psearch3 .ps-img{width:44px;height:44px}' +
+    // mobil: jen ikona košíku (jako Haspl) vpravo pod cenou, hláška vlevo ve stejném řádku; pole 16 px (iOS jinak přiblíží stránku)
+    '#psearch3 .ps-row .ps-item{flex:0 0 100%;padding-bottom:2px}' +
+    '#psearch3 .ps-buy{order:2;flex:none;margin-left:auto;padding:0 12px 8px 0}' +
+    '#psearch3 .ps-bmsg{order:1;flex:1 1 0;min-width:0;padding:0 8px 8px 62px}' +
+    '#psearch3 .ps-q{width:56px;height:44px;font-size:16px}#psearch3 .ps-add{width:52px;height:44px}' +
+'#psearch3 .ps-cat{padding:7px 12px}#psearch3 .ps-x{flex-basis:48px}' +
     '#psearch-page .ps-grid{grid-template-columns:1fr}}';
   var st = document.createElement('style');
   st.textContent = css;
@@ -1630,6 +1632,7 @@
         btn.classList.add('ok'); btn.setAttribute('aria-label', 'V košíku: ' + it.name);
         bnote(row, 'Přidáno do košíku (' + amtText(fit.v) + ').', true);
         say('Přidáno do košíku: ' + it.name);
+        try { if (window.matchMedia && matchMedia('(pointer:coarse)').matches) { q.blur(); if (activeInput) activeInput.blur(); } } catch (e) {} // mobil: schovat klávesnici, panel zůstává
         track('naseptavac_kosik', { search_term: q0, pozice: Number(row.getAttribute('data-r')) + 1, produkt: it.name, mnozstvi: fit.v });
         setTimeout(function () { btn.classList.remove('ok'); btn.setAttribute('aria-label', 'Přidat do košíku: ' + it.name); btn.disabled = false; }, 2500);
       }, function () {
