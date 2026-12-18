@@ -153,6 +153,14 @@ Podrobně: `docs/ROZVOJ-3.4.md` (kap. 5, 6, 8) a `docs/KVALITA-DAT.md` (soupis c
 - kontrola kvality: produkty s variantami pytel × paleta už nejsou „bez jednotky“ (`variantyBezJednotky`).
 - Rollback: `psearch.stable` = `3.4.1` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
 
+## 3.4.4 (kandidát, 12/2026) – vzhled hlavičky v2
+
+Jen vzhled, žádná změna vyhledávání ani indexu. Panel `#psearch3` pod polem v hlavičce navazuje na pole (oranžový rámeček, dolní rohy 12 px, stín), pole má při otevřeném panelu dolní rohy rovné; na mobilu je panel stejně široký jako pole. Ostatní pole `input[name="string"]` mají panel jako dřív. Doprovodné změny: `ux.css` v18 (pole a tlačítko Hledat, přihlášení a košík, zaoblení patičky; mobilní pravidla v5 upravena na místě) a nové Záhlaví Shoptetu (`theme/shoptet-zahlavi-v2.html`, odkaz `ux.css?v=15`). Návod, měření a snímky: `theme/README.md`.
+
+Stabilní zůstává 3.4.3. Vyzkoušení: `?psearch3=next`. Vydání: `psearch.stable` = `3.4.4` (soubory `versions/search-v3-3.4.4.js` a `search-v3-material-3.4.4.js` jsou hotové).
+- Rollback panelu: `psearch.stable` = `3.4.3` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
+- Rollback `ux.css`: revert změny `ux.css` v `main` (soubor se zveřejní beze změny názvu; prohlížeče drží nejvýš ~10 min). Záhlaví Shoptetu: vložit `theme/shoptet-zahlavi-puvodni.html`.
+
 ## 3.4.3 (12/2026) – obchodní řazení: rozmanitost obecných dotazů, popularita, často hledané
 Podrobně: `docs/RAZENI.md` (zdroje, výpočet, obnova podkladů, příprava na GA4 a Search Console).
 - **obecný dotaz** (jedno slovo druhu zboží: vruty, šrouby, hmoždinky, lepidla…): mezi podobně relevantními
