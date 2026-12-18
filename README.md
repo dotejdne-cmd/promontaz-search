@@ -174,7 +174,7 @@ Podrobně: `docs/RAZENI.md` (zdroje, výpočet, obnova podkladů, příprava na 
   Index s popularitou je zpětně kompatibilní (3.4.2 pozici 12 i `popular` ignoruje).
 
 ## 3.5.0 – košík v našeptávači (kandidát, 12/2026) a oprava ceny na mobilním detailu
-Stabilní zůstává 3.4.4. Vyzkoušení: `?psearch3=next`. Vydání: `cp search-v3.js versions/search-v3-3.5.0.js`, `cp search-v3-material.js versions/search-v3-material-3.5.0.js`, `psearch.stable` = `3.5.0`.
+**Stabilní = 3.5.0** (povýšeno po ověření na živém webu). Rollback: `psearch.stable` = `3.4.4` a push do `main`, nebo Actions → „Vyhledávací index“ → Run workflow → „rychle“.
 - **Množství + tlačítko do košíku u každého výsledku** (desktop: pole a ikona vpravo od ceny; mobil: pod názvem, tlačítko „Do košíku“). Přidává nativní `shoptet.cartShared.addToCart` (tichý režim): počítadlo v hlavičce, měření Shoptetu i ostatní skripty fungují jako u tlačítka na kartě. Panel zůstává otevřený, takže lze přidat víc položek po sobě; zelené „Přidáno do košíku“.
 - `productId`/`priceId` a minimum, násobek a maximum množství se při najetí/kliknutí načtou z formuláře na stránce produktu (index je nemá). **Bez ovládání zůstávají** produkty „od“ (varianty), bez ceny, s výběrem/příplatkem (ukáže odkaz na produkt) a vše na stránkách košíku a pokladny. Neplatné množství (pod minimem, mimo násobek, desetinné u celých kusů) se opraví a čeká na potvrzení; neúspěch → odkaz na produkt.
 - Událost GA4 `naseptavac_kosik` (search_term, pozice, produkt, mnozstvi). Vypnutí: `CONFIG.cart = false`.
