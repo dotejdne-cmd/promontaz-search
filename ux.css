@@ -85,3 +85,17 @@
 /* v19 – detail produktu na mobilu (do 479 px): pole s množstvím je v šabloně absolutně nad tlačítkem a „bez DPH“ (24 px tučně, pravidlo hlavičky v2) pod ním mizelo.
    Množství má vlastní řádek pod cenami (vlevo), nic se nepřekrývá na žádné šířce 320–479 px. Ověřeno na živém webu. Mění výšku jen pod prvním viewportem. */
 @media(max-width:479px){body.type-detail .p-final-price-wrapper{margin-bottom:64px}body.type-detail .buy-box .add-to-cart .quantity{right:auto;left:0}}
+
+/* Mobile cart only. Keep the Shoptet form visible without the optional trigger. */
+@media(max-width:767px){
+ .in-kosik .cart-table .quantity-form .quantity{display:flex!important;align-items:stretch;width:138px!important;max-width:100%;height:56px;box-sizing:border-box;padding:0!important}
+ .in-kosik .cart-table .quantity-form .quantity>label{flex:1;min-width:0;margin:0}
+ .in-kosik .cart-table .quantity-form .quantity input.amount{width:100%!important;padding:0 1px;text-align:center;box-sizing:border-box}
+ .in-kosik .cart-table .quantity-form .quantity>button:is(.increase,.decrease){position:static!important;display:grid;place-items:center;flex:0 0 min(44px,32%);height:100%!important;width:auto!important;box-sizing:border-box;padding:0;margin:0;transform:none;border:0;background:#f3f4f6;color:#24242e}
+ .in-kosik .cart-table .quantity-form .quantity>button.decrease{order:-1}
+ .in-kosik .cart-table .quantity-form .quantity>button>span{position:static!important;transform:none!important;line-height:1;font-size:20px}
+ @supports selector(:has(*)){
+  .in-kosik .discount-coupon .pm-code:has(+form #discountCouponCode:placeholder-shown:not(:focus)){display:block!important;min-height:44px;background:transparent;color:#24242e;text-decoration:underline;border:0;padding:0 4px;font:inherit;cursor:pointer}
+  .in-kosik .discount-coupon .pm-code+form:has(#discountCouponCode:placeholder-shown:not(:focus)){display:none!important}
+ }
+}
