@@ -27,12 +27,14 @@
    Produkty s výběrem (varianty, příplatky), bez ceny nebo mimo web Shoptetu zůstávají odkazem na detail.
    3.5.1: mobil – jen ikona košíku vpravo pod cenou (řádek o ~35 % nižší), po přidání se schová klávesnice.
    3.6.0: seznam materiálu umí přidat jisté položky najednou do košíku (rychlá objednávka bez nové funkce).
-   3.6.1: u obecného dotazu (jedno slovo druhu zboží) se drobnosti (levný kus bez silné poptávky: štítky, zátky, dutinky…) řadí až za běžné zboží; konkrétní dotaz beze změny. */
+   3.6.1: u obecného dotazu (jedno slovo druhu zboží) se drobnosti (levný kus bez silné poptávky: štítky, zátky, dutinky…) řadí až za běžné zboží; konkrétní dotaz beze změny.
+   3.6.2: skloňovaná přídavná jména („nerezové matice“, „imbusový šroub“) dřív nenašla nic; slovník z reálných dotazů (venkovní
+   krabice a vypínač, 380 V, dvoupólový, internetová zásuvka…); prázdná stránka hledání nabídne poptávku. */
 (function () {
   'use strict';
 
   var script = typeof document !== 'undefined' ? document.currentScript : null;
-  var VERSION = '3.6.1';
+  var VERSION = '3.6.2';
 
   // ===== NASTAVENÍ =====
   var CONFIG = {
@@ -102,6 +104,10 @@
       vrutek: ['vrut'], sroubek: ['sroub'], matka: ['matice'], sajba: ['podlozka'], sajby: ['podlozka'], sajbu: ['podlozka'],
       turbovrut: ['turbo sroub'], hrebicek: ['hrebik'], inbus: ['imbus'], imbusak: ['imbus'],
       inox: ['nerez'], nerezak: ['nerez'],
+      // 3.6.2: šroub s čočkovou hlavou = DIN 7985 (v názvech „půlk. hlavou“); hliníkový nýt = AlSt (tělo hliník, trn ocel)
+      'cockova hlava': ['din 7985', 'cock hlava'], 'cockovou hlavou': ['din 7985', 'cock hlava'],
+      'hlinikovy nyt': ['nyt alst'], 'nyt hlinikovy': ['nyt alst'],
+      nerezov: ['nerez'], imbusov: ['imbus'], inbusov: ['imbus'],   // „nerezových“, „imbusovou“ (kmen nerezov, imbusov)
       // ===== elektro: jištění, přístroje =====
       'ficko': ['proudovy chranic'], 'ficka': ['proudovy chranic'], 'proudak': ['proudovy chranic'], rcd: ['proudovy chranic'],
       'fi chranic': ['proudovy chranic'], 'fi rele': ['proudovy chranic'],
@@ -114,6 +120,20 @@
       lustrak: ['seriovy prepinac', 'lustrovy prepinac'], 'lustrovy vypinac': ['seriovy prepinac'],
       schodistak: ['stridavy prepinac', 'schodistovy prepinac'], 'schodistovy vypinac': ['stridavy prepinac'],
       krizak: ['krizovy prepinac'],
+      // 3.6.2: počet pólů slovem; „dvoupólový“ = „dvojpólový“ (spínače ABB)
+      dvoupolovy: ['dvojpolovy'], 'jednopolovy jistic': ['jistic 1p'], 'jistic jednopolovy': ['jistic 1p'],
+      'dvoupolovy jistic': ['jistic 2p'], 'dvojpolovy jistic': ['jistic 2p'], 'jistic dvoupolovy': ['jistic 2p'],
+      'tripolovy jistic': ['jistic 3p'], 'trojpolovy jistic': ['jistic 3p'], 'jistic tripolovy': ['jistic 3p'],
+      'trifazovy jistic': ['jistic 3p'], 'trojfazovy jistic': ['jistic 3p'], 'jistic trifazovy': ['jistic 3p'],
+      dvojramecek: ['ramecek dvojnasobny'], trojramecek: ['ramecek trojnasobny'], ctyrramecek: ['ramecek ctyrnasobny'],
+      // 380 V = starší označení dnešní sítě 400 V; v katalogu jen 400V
+      'zasuvka 380': ['zasuvka 400v'], 'zasuvka 380v': ['zasuvka 400v'],
+      'vidlice 380': ['vidlice 400v'], 'vidlice 380v': ['vidlice 400v'],
+      // síťová zásuvka = v názvech „datová“ / „komunikační“ / „RJ45“
+      'internetova zasuvka': ['datova zasuvka', 'zasuvka rj45'], 'zasuvka internet': ['datova zasuvka', 'zasuvka rj45'],
+      'zasuvka internetova': ['datova zasuvka', 'zasuvka rj45'], 'ethernet zasuvka': ['datova zasuvka', 'zasuvka rj45'],
+      'zasuvka ethernet': ['datova zasuvka', 'zasuvka rj45'], 'sitova zasuvka': ['datova zasuvka', 'zasuvka rj45'],
+      'vodic cyky': ['kabel cyky'], 'drat cyky': ['kabel cyky'],
       // ===== elektro: kabely, svorky, instalace =====
       wagovka: ['wago'], wagovky: ['wago'], vagovka: ['wago'], vagovky: ['wago'], wagosvorka: ['wago'],
       lustrsvorka: ['svorkovnice'], lustrovka: ['svorkovnice'], cokolada: ['svorkovnice'],
@@ -165,8 +185,23 @@
       'zasuvka vodeodolna': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'],
       'vodotesna zasuvka': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'],
       'venkovni zasuvka': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'],
+      'zasuvka venkovni': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'], 'zasuvka vodotesna': ['zasuvka ip44', 'zasuvka ip54', 'zasuvka ip55', 'zasuvka ip65', 'zasuvka ip66', 'zasuvka ip67'],
+      // krabice a vypínače do venkovního / vlhkého prostředí (3.6.2, dotazy z GA4 11–12/2026: „krabice venkovní rozvodná“, „vypínač venkovní“)
       'vodeodolna krabice': ['krabice ip54', 'krabice ip55', 'krabice ip65', 'krabice ip66', 'krabice ip67'],
       'vodotesna krabice': ['krabice ip54', 'krabice ip55', 'krabice ip65', 'krabice ip66', 'krabice ip67'],
+      'venkovni krabice': ['krabice ip54', 'krabice ip55', 'krabice ip65', 'krabice ip66', 'krabice ip67'],
+      'krabice venkovni': ['krabice ip54', 'krabice ip55', 'krabice ip65', 'krabice ip66', 'krabice ip67'],
+      'krabice vodotesna': ['krabice ip54', 'krabice ip55', 'krabice ip65', 'krabice ip66', 'krabice ip67'],
+      'krabice vodeodolna': ['krabice ip54', 'krabice ip55', 'krabice ip65', 'krabice ip66', 'krabice ip67'],
+      'rozvodna krabice': ['krabice odbocna', 'krabice propojovaci', 'krabice rozbocovaci'], 'krabice rozvodna': ['krabice odbocna', 'krabice propojovaci', 'krabice rozbocovaci'],
+      'venkovni vypinac': ['vypinac ip44', 'spinac ip44', 'prepinac ip44', 'vypinac ip54', 'spinac ip54', 'prepinac ip54', 'vypinac ip55', 'vypinac ip65', 'vypinac ip66'],
+      'vypinac venkovni': ['vypinac ip44', 'spinac ip44', 'prepinac ip44', 'vypinac ip54', 'spinac ip54', 'prepinac ip54', 'vypinac ip55', 'vypinac ip65', 'vypinac ip66'],
+      'vodotesny vypinac': ['vypinac ip44', 'spinac ip44', 'prepinac ip44', 'vypinac ip54', 'spinac ip54', 'prepinac ip54', 'vypinac ip55', 'vypinac ip65', 'vypinac ip66'],
+      'vypinac vodotesny': ['vypinac ip44', 'spinac ip44', 'prepinac ip44', 'vypinac ip54', 'spinac ip54', 'prepinac ip54', 'vypinac ip55', 'vypinac ip65', 'vypinac ip66'],
+      'vodeodolny vypinac': ['vypinac ip44', 'spinac ip44', 'prepinac ip44', 'vypinac ip54', 'spinac ip54', 'prepinac ip54', 'vypinac ip55', 'vypinac ip65', 'vypinac ip66'],
+      'vypinac vodeodolny': ['vypinac ip44', 'spinac ip44', 'prepinac ip44', 'vypinac ip54', 'spinac ip54', 'prepinac ip54', 'vypinac ip55', 'vypinac ip65', 'vypinac ip66'],
+      'venkovni spinac': ['vypinac ip44', 'spinac ip44', 'prepinac ip44', 'vypinac ip54', 'spinac ip54', 'prepinac ip54', 'vypinac ip55', 'vypinac ip65', 'vypinac ip66'],
+      'spinac venkovni': ['vypinac ip44', 'spinac ip44', 'prepinac ip44', 'vypinac ip54', 'spinac ip54', 'prepinac ip54', 'vypinac ip55', 'vypinac ip65', 'vypinac ip66'],
       // „čokoláda“ = lámací svorkovnice (v názvech „(čokoláda)“); „čokoládová“ (barva) zůstává samostatně
       'elektroinstalacni cokolada': ['svorkovnice lamaci'], '=cokolada': ['svorkovnice lamaci'], '=cokolady': ['svorkovnice lamaci']
     },
@@ -183,6 +218,10 @@
       // stránka CYKY v e-shopu: „podle technického listu konkrétního výrobce také uložení v zemi a v betonu“
       { re: '^(?:kabel|kabely|kabelu) (?:do|v|pro) (?:zem|zeme|zemi)$', q: 'cyky', note: 'kabely CYKY – podle technického listu výrobce je lze uložit i do země; ověřte u konkrétního výrobku' },
       { re: '^(?:montaz|montaze) (?:sadrokarton[a-z]*|sdk)$', q: 'sadrokarton', note: 'materiál pro sádrokarton (vruty, hmoždinky, pásky, tmely)' },
+      // 3.6.2 (GA4 11–12/2026): tři slova v libovolném pořadí – „krabice venkovní rozvodná“, i nedopsané „rozvo“
+      { re: '^(?=.*krabic)(?=.*venkovn)(?=.*(?:rozvo|instalac|elektro))[a-z]+ [a-z]+ [a-z]+$', q: 'venkovni krabice', note: 'krabice s krytím IP54 a vyšším' },
+      { re: '^(?:zasuvk[a-z]* 5 ?kolik[a-z]*|5 ?kolik[a-z]* zasuvk[a-z]*|petikolikov[a-z]* zasuvk[a-z]*)$', q: 'zasuvka 5p', note: 'zásuvky 5pólové (5P)' },
+      { re: '^(?:zasuvk[a-z]* 4 ?kolik[a-z]*|4 ?kolik[a-z]* zasuvk[a-z]*|ctyrkolikov[a-z]* zasuvk[a-z]*)$', q: 'zasuvka 4p', note: 'zásuvky 4pólové (4P)' },
       { re: '^(?:izolace|izolaci) (?:strech[a-z]*|strechy)$', q: 'hydroizolace strecha', note: 'hydroizolace pro střechy' }
     ],
     // Skupiny rovnocenných výrazů (každý najde ostatní)
@@ -793,7 +832,9 @@
       function unitFor(q, isLast) {
         // slangové slovo ze slovníku, které v katalogu doslova není (krimpovač, fíčko): jen jeho synonyma,
         // ne kmen a doplnění (krimpovač ≠ „kontakt krimpovací“)
-        var slang = !exactKnown(q) && !!synOf(q);
+        // Skloňovaný tvar slova, které v katalogu je („nerezové“ → nerez, „imbusový“ → imbus), slang není (3.6.2) –
+        // dřív se u něj hledalo jen synonymum (inox, inbus) a výsledek byl prázdný.
+        var slang = !exactKnown(q) && (!!SYN.one[q] || (!!synOf(q) && !exactKnown(stem(q))));
         var o = { label: [q] }, m = expandWord(q, { noStem: !!typed[q] || slang, exact: slang, typing: opt.typing && isLast, wide: opt.wide });
         var sc = scoreVocab(m, 1);
         m.forEach(function (v, t) { terms.push(t); });
@@ -2015,10 +2056,11 @@
       if (corrText(res)) ev.oprava = corrText(res);
       if (res.purpose) ev.ucel = res.purpose.q;
       track('naseptavac_stranka', ev);
-      if (!res.total && !res.rest) return; // nic a nic širšího k nabídnutí → stránka Shoptetu beze změny
       var content = document.getElementById('content');
       if (!content) return;
       var shopList = document.getElementById('products-found');
+      // nic a nic širšího k nabídnutí: našel-li něco aspoň Shoptet, stránka zůstane beze změny; jinak nabídka poptávky (3.6.2)
+      if (!res.total && !res.rest && (!CONFIG.quoteUrl || (shopList || content).querySelector('.product'))) return;
       box = document.createElement('div');
       box.id = 'psearch-page';
       facets = res.facets || null;
@@ -2061,7 +2103,8 @@
       if (!res.total && !facets) {
         html = '<div class="ps-note">Pro tento dotaz jsme nenašli odpovídající produkty.' +
           (res.rest ? ' <a href="' + esc(CONFIG.searchUrl + encodeURIComponent(res.rest)) + '">Zobrazit výsledky jen pro „' + esc(res.rest) + '“ (' + res.restTotal + ')</a>' : '') + '</div>' +
-          (res.rest ? pageCats(res.restCats, 'Kategorie pro „' + esc(res.rest) + '“:') : '');
+          (res.rest ? pageCats(res.restCats, 'Kategorie pro „' + esc(res.rest) + '“:') : '') +
+          (CONFIG.quoteUrl ? '<p class="ps-msg">Nenašli jste, co hledáte? <a href="' + esc(CONFIG.quoteUrl) + '">Napište nám, zkusíme to dohledat a nacenit ›</a></p>' : '');
       } else {
         if (res.purpose) html += '<div class="ps-note">Zobrazujeme ' + esc(res.purpose.note) + '.</div>';
         html += '<h4>Nalezené produkty (' + res.total + ')</h4>' + pageCats(res.cats, 'Kategorie:') + filtersHtml(facets, sel) +

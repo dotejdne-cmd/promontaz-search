@@ -14,7 +14,7 @@ test('sada má aspoň 200 dotazů a pokrývá všechny skupiny', () => {
   assert.ok(DOTAZY.length >= 200, String(DOTAZY.length));
   const g = new Set(DOTAZY.map(c => c.g));
   for (const x of ['spojovací materiál', 'stavební chemie', 'dřevo', 'elektro', 'měřicí technika', 'chytrá domácnost',
-    'nářadí', 'kódy', 'překlepy', 'slang a synonyma', 'parametry', 'negativní']) assert.ok(g.has(x), x);
+    'nářadí', 'kódy', 'překlepy', 'slang a synonyma', 'GA4 12/2026', 'parametry', 'negativní']) assert.ok(g.has(x), x);
 });
 
 for (const g of [...new Set(DOTAZY.map(c => c.g))]) {

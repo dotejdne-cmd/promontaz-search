@@ -430,6 +430,37 @@ add('slang a synonyma', [
   ['tango vypínač bílý', { same: 'vypínač tango bílý' }],
 ]);
 
+// ===== Dotazy zákazníků z GA4 bez výsledku (24. 11. – 22. 12. 2026), opraveno ve 3.6.2 =====
+add('GA4 12/2026', [
+  ['nerezové matice', { top3: /Matice .*nerez/, all: /Matice/i, min: 20 }],
+  ['nerezové matky', { top3: /Matice .*nerez/ }],
+  ['nerezový šroub', { top3: /Šroub .*nerez/ }],
+  ['vruty nerezové', { top3: /Vrut .*nerez/i }],
+  ['nerezových šroubů m8', { all: /M8/, top3: /nerez/ }],
+  ['imbusový šroub', { top3: /imbus/ }],
+  ['imbusový šroub se zápustnou hlavou', { top3: /zápust.*imbus/ }],
+  ['šrouby s čočkovou hlavou', { top3: /DIN 7985/ }],
+  ['hliníkové nýty', { top3: /Nýt trhací AlSt/ }],
+  ['krabice venkovni', { all: /krabice.*IP(54|55|6\d)/i, min: 5 }],
+  ['Krabice venkovni rozvodné', { all: /krabice.*IP(54|55|6\d)/i, min: 5 }],
+  ['Krabice venkovni rozvo', { all: /krabice.*IP(54|55|6\d)/i, min: 5 }],
+  ['venkovní krabice', { same: 'krabice venkovní' }],
+  ['Vypínač venkovní', { top3: /(vypínač|spínač|přepínač).*IP(44|5\d|6\d)/i, none: /IP20/, min: 50 }],
+  ['vypinac venkovni', { same: 'venkovní vypínač' }],
+  ['zásuvka venkovní', { same: 'venkovní zásuvka' }],
+  ['dvoupolovy vypinac', { top3: /dvojpólový/ }],
+  ['dvoupólový jistič', { top: /2P/, none: /\b3P\b/ }],
+  ['třípólový jistič b16', { all: /3P/, top3: /B16/ }],
+  ['trojrámeček abb tango', { all: /Rámeček trojnásobný.*Tango/ }],
+  ['zasuvka 380', { top3: /400V/ }],
+  ['zasuvka 380 v', { same: 'zásuvka 400v' }],
+  ['zasuvka 5 kolik', { top3: /5P|5pól/ }],
+  ['abb time zasuvka na internet', { all: /Time/, top3: /komunikační|datov|telefonní/ }],
+  ['internetová zásuvka', { top3: /komunikační|datové/ }],
+  ['vodič cyky 6', { all: /CYKY.*x6 / }],
+  ['krimpovač', { none: /kontakt/i }],
+]);
+
 // ===== Technické parametry: přesné hodnoty =====
 add('parametry', [
   ['m8', { top3: /M8\b/, none: /M80/ }],
