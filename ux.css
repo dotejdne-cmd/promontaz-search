@@ -100,3 +100,6 @@
   .in-kosik .discount-coupon .pm-code+form:has(#discountCouponCode:placeholder-shown:not(:focus)){display:none!important}
  }
 }
+/* v23 – košík: pravidlo „.p-name“ (27/21 px, nadpis produktu) v promontaz-v6.css zasahovalo i buňku košíku a nafukovalo odkaz „Související produkty“ na 22 px. */
+.in-kosik .cart-table td.p-name{font-size:inherit}
+.in-kosik .cart-table .show-related{font-size:14px;line-height:1.5}
